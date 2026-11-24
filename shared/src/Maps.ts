@@ -39,6 +39,7 @@ export type MapId = ConcreteMapId | "random";
 export type ConcreteMapId =
   | "openVoid"
   | "asteroidBelt"
+  | "theCrossfire"
   | "nebulaVeil"
   | "theWreck"
   | "theTempest"
@@ -165,6 +166,57 @@ export const MAPS: Record<ConcreteMapId, MapConfig> = {
       { xFrac: -0.85, zFrac: 0 },
       { xFrac: 0, zFrac: 0 },
       { xFrac: 0.85, zFrac: 0 },
+    ],
+  },
+  theCrossfire: {
+    id: "theCrossfire",
+    name: "The Crossfire",
+    backdrop: "amber",
+    blurb: "Three relays in a wreck-strewn belt. Hold the pocket, thread the gaps, flank the fight.",
+    // Shorter sorties than The Belt; both carrier launch/service areas stay
+    // well clear of the midfield. Terrain is point-symmetric about (0, 0).
+    carrierZ: { player: -480, enemy: 480 },
+    asteroids: {
+      count: 64,
+      radiusMin: 6,
+      radiusMax: 12,
+      // Eight compact pockets instead of one random wall. Leave the relay
+      // circles and the north/south approach at x=0 clear. The gaps between
+      // pockets offer shortcuts; the outside of the belt offers a wide flank.
+      regions: [
+        { x: -190, z: -120, radius: 35 },
+        { x: 190, z: 120, radius: 35 },
+        { x: -190, z: 120, radius: 35 },
+        { x: 190, z: -120, radius: 35 },
+        { x: -350, z: -100, radius: 28 },
+        { x: 350, z: 100, radius: 28 },
+        { x: -350, z: 100, radius: 28 },
+        { x: 350, z: -100, radius: 28 },
+      ],
+      // Hold the authored lanes through a long match. Rocks still tumble,
+      // block fire and shatter into moving fragments when shot apart.
+      driftSpeedMin: 0,
+      driftSpeedMax: 0,
+    },
+    // Escape pockets OUTSIDE the flank relays: break a radar track, then
+    // re-enter from the other side. Capturing never requires sitting blind.
+    nebulaZones: [
+      { xFrac: -0.7, zFrac: 0, radius: 45 },
+      { xFrac: 0.7, zFrac: 0, radius: 45 },
+    ],
+    // Matching, motionless wrecks shelter the central relay from crossfire.
+    // Both ends remain open; the 180-degree pair also mirrors the asymmetric
+    // bow/stern collider shapes. Fixed cover survives asteroid destruction.
+    hazards: [
+      { kind: "hulk", source: "humans", x: -88, z: 0,
+        rotationY: 0, rotationRate: 0, pitchRate: 0, rollRate: 0, scale: 0.4 },
+      { kind: "hulk", source: "humans", x: 88, z: 0,
+        rotationY: Math.PI, rotationRate: 0, pitchRate: 0, rollRate: 0, scale: 0.4 },
+    ],
+    stations: [
+      { xFrac: 0, zFrac: 0 },
+      { xFrac: -0.5, zFrac: 0 },
+      { xFrac: 0.5, zFrac: 0 },
     ],
   },
   nebulaVeil: {

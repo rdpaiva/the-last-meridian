@@ -100,6 +100,7 @@ map system doesn't need reshaping when content arrives.
 |---|---|---|---|---|---|
 | `openVoid` | The Void | 0 | 0 | wide | stock — pure dogfight, jump matters most |
 | `asteroidBelt` | The Belt | ~90, smaller | 1 small | tight | stock — knife-fight, cover everywhere |
+| `theCrossfire` | The Crossfire | 64 in 8 stationary pockets | 2 flank escape pockets | ±480 | stock + 2 fixed wrecks + 3 relays — sheltered centre, rock-lined flank objectives, short sorties |
 | `nebulaVeil` | The Veil | ~25 | 4–5 large | mid | swarm-heavy (more light fighters) — ambush |
 | `theWreck` | The Wreck | ~40 | 1 | mid | stock + 1 hulk hazard (Phase 2) |
 | `theTempest` | The Tempest | ~20 | 1 (center lane) | wide | stock + 6 ion storms — a midline storm wall with lanes (2026-07-08) |
@@ -108,6 +109,32 @@ map system doesn't need reshaping when content arrives.
 `random` is a meta-id resolved to one concrete preset at launch (not stored as
 the saved map — we persist the *resolved* choice so quick-play is stable, or
 persist `random` so it re-rolls; see Open Questions).
+
+### The Crossfire — 2026-11-24
+
+Playable in solo and multiplayer through the shared catalog, and editable via
+**Map Editor → Load Preset → The Crossfire**. Select it under **Mission → Arena**.
+The public random pool includes it automatically.
+
+- The central relay sits between two static, opposing wrecks. Both ends of the
+  pocket remain open: flank around a wreck to challenge a sheltered defender.
+- Two flank relays at X ±300 sit between compact asteroid clusters. The inner
+  gaps are shortcuts; the outside route is longer and less obstructed.
+- Small nebula pockets beyond the flank relays let a pilot break radar contact
+  and return from another angle. The capture circles themselves remain clear.
+- Asteroids tumble but do not drift out of their authored regions; destroying
+  them still produces moving fragments and opens firing lanes. The wrecks
+  provide permanent cover after the rocks are gone.
+- Carrier centres at Z ±480 reduce the trip back into combat. Spawn regions,
+  stations and wrecks have 180-degree rotational symmetry; individual asteroid
+  placements retain the existing seeded randomness.
+
+Uses existing capture, ship, AI, energy and respawn rules. The full capture
+circles (including clearance for the largest ship) are outside every possible
+initial asteroid footprint and both wrecks. Automated solo stand-in battles
+with seeds 42, 2026 and 12648430 all captured all three stations and ended in
+166–208 simulated seconds; this checks reachability and battle progression,
+not human difficulty or faction balance. A human playtest is the next tuning step.
 
 ---
 

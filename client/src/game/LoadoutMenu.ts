@@ -162,6 +162,18 @@ export const SHIP_INFO: Record<
  * catalog entries remain available to the local Map Editor. */
 const MAP_OPTIONS: MapId[] = [...EXPOSED_MAP_IDS, "random"];
 
+/** Cinematic arena artwork; paths are resolved against Vite's /play/ base.
+ * Unillustrated developer maps retain the config-derived schematic. */
+const MAP_ART: Partial<Record<MapId, string>> = {
+  openVoid: "map-art/openVoid.webp",
+  asteroidBelt: "map-art/asteroidBelt.webp",
+  theCrossfire: "map-art/theCrossfire.webp",
+  nebulaVeil: "map-art/nebulaVeil.webp",
+  theWreck: "map-art/theWreck.webp",
+  theTempest: "map-art/theTempest.webp",
+  theEye: "map-art/theEye.webp",
+};
+
 /** Observer is developer doctrine tooling, like Match Settings/Map Editor —
  * available from the local Vite dev server, stripped from production builds. */
 const SHOW_OBSERVER = import.meta.env.DEV;
@@ -249,6 +261,14 @@ function mapThumbnailSvg(id: MapId): string {
     const dpx = ((z1 - z0) * sc) / THUMB_WORLD_HALF * 48;
     parts.push(
       `<rect x="${(parseFloat(sx(h.x)) - wpx / 2).toFixed(1)}" y="${(parseFloat(sy(h.z)) - dpx / 2).toFixed(1)}" width="${wpx.toFixed(1)}" height="${dpx.toFixed(1)}" rx="1" fill="rgba(70,72,82,0.9)"/>`,
+    );
+  }
+  // Relays are the tactical destinations, so show them above their cover.
+  for (const station of m.stations ?? []) {
+    const x = parseFloat(sx(station.xFrac * ax));
+    const y = parseFloat(sy(station.zFrac * az));
+    parts.push(
+      `<path d="M ${x} ${y - 2} L ${x + 2} ${y} L ${x} ${y + 2} L ${x - 2} ${y} Z" fill="#b7e6b4" stroke="#14251c" stroke-width="0.6"/>`,
     );
   }
   // Carriers — neutral steel bars (the schematic is faction-agnostic).
@@ -378,10 +398,10 @@ export class LoadoutMenu {
     if (this.step === 2) return ["faction", "ship"];
     if (this.mode === "solo") {
       return SHOW_OBSERVER
-        ? ["difficulty", "map", "role"]
-        : ["difficulty", "map"];
+        ? ["map", "difficulty", "role"]
+        : ["map", "difficulty"];
     }
-    return inviteRoomId() ? [] : ["difficulty", "map"];
+    return inviteRoomId() ? [] : ["map", "difficulty"];
   }
 
   private readonly onKeyDown = (e: KeyboardEvent): void => {
@@ -436,6 +456,7 @@ export class LoadoutMenu {
         this.activeRow = rows[(i + dir + rows.length) % rows.length];
         e.preventDefault();
         this.render();
+        this.scrollActiveSelectionIntoView();
         break;
       }
       case "ArrowLeft":
@@ -468,10 +489,18 @@ export class LoadoutMenu {
         }
         e.preventDefault();
         this.saveAndRender();
+        this.scrollActiveSelectionIntoView();
         break;
       }
     }
   };
+
+  /** Artwork makes the mission step taller on small windows. Keep the
+   * keyboard's selected card visible when changing rows or cycling arenas. */
+  private scrollActiveSelectionIntoView(): void {
+    this.root.querySelector<HTMLElement>(".loadout-row.active .selected")
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
 
   /** Move to a loadout step, landing the cursor on its first row. */
   private goStep(next: Step): void {
@@ -544,6 +573,9 @@ export class LoadoutMenu {
    * re-adopt the preview canvas (innerHTML would otherwise orphan it).
    */
   private render(): void {
+    const sameStep = this.root.dataset.step === String(this.step);
+    const scrollTop = sameStep ? this.root.querySelector(".lo-stage")?.scrollTop ?? 0 : 0;
+    const mapFocused = document.activeElement?.classList.contains("map-card");
     this.root.dataset.step = String(this.step);
     const stage =
       this.step === 1 ? this.stageMode() : this.step === 2 ? this.stageHangar() : this.stageMission();
@@ -554,6 +586,14 @@ export class LoadoutMenu {
       ${this.rookieCallout()}
       ${this.railBottom()}`;
     this.bind();
+    const stageEl = this.root.querySelector(".lo-stage");
+    if (stageEl) stageEl.scrollTop = scrollTop;
+    // Native map buttons remain usable with Tab/Space/Enter across re-renders.
+    if (mapFocused && this.activeRow === "map") {
+      const selected = this.root.querySelector<HTMLButtonElement>(".map-card.selected");
+      selected?.focus({ preventScroll: true });
+      selected?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
   }
 
   /** A quiet strip above the header rail flagging the game as in-development
@@ -761,8 +801,8 @@ export class LoadoutMenu {
       return `
         <div class="loadout-heading">Mission setup</div>
         <div class="online-note">${briefing}</div>
-        ${invite ? "" : diffRow}
         ${invite ? "" : mapRow}
+        ${invite ? "" : diffRow}
         <div class="mission-summary">${FACTION_THEME[this.faction].fullName} · ${info.name} ${info.role}</div>`;
     }
     const roleRow = SHOW_OBSERVER
@@ -776,8 +816,8 @@ export class LoadoutMenu {
       : "";
     return `
       <div class="loadout-heading">Mission setup</div>
-      ${diffRow}
       ${mapRow}
+      ${diffRow}
       ${roleRow}`;
   }
 
@@ -960,19 +1000,32 @@ export class LoadoutMenu {
       </div>`;
   }
 
-  /** Compact arena card: a top-down schematic thumbnail (drawn from the map's
-   *  config) + name + one-line blurb. No 3D turntable for maps in v1. */
+  /** Illustrated arena card with HTML copy and a config-derived tactical inset.
+   * Random combines existing arena art so its promise stays "any battlefield". */
   private mapCard(id: MapId): string {
     const info = mapCardInfo(id);
     const sel = id === this.mapSelection ? " selected" : "";
+    const art = MAP_ART[id];
+    const image = (path: string): string =>
+      `<img src="${import.meta.env.BASE_URL}${path}" alt="" decoding="async" width="768" height="432">`;
+    const artwork = id === "random"
+      ? `<span class="map-art map-art-mosaic" aria-hidden="true">${[
+          MAP_ART.asteroidBelt!, MAP_ART.nebulaVeil!, MAP_ART.theEye!,
+        ].map(image).join("")}</span>`
+      : art
+        ? `<span class="map-art" aria-hidden="true">${image(art)}</span>`
+        : `<span class="map-art map-art-fallback" aria-hidden="true">${mapThumbnailSvg(id)}</span>`;
     return `
-      <div class="loadout-card map-card${sel}" data-map="${id}">
-        <div class="map-thumb">${mapThumbnailSvg(id)}</div>
-        <div class="ship-card-info">
-          <div class="card-title">${info.name.toUpperCase()}</div>
-          <div class="card-blurb">${info.blurb}</div>
-        </div>
-      </div>`;
+      <button type="button" class="loadout-card map-card${sel}" data-map="${id}" aria-pressed="${id === this.mapSelection}">
+        ${artwork}
+        <span class="map-scrim" aria-hidden="true"></span>
+        <span class="map-selected" aria-hidden="true">✓ SELECTED</span>
+        <span class="map-tactical" aria-hidden="true">${mapThumbnailSvg(id)}</span>
+        <span class="map-card-body">
+          <span class="card-title">${info.name.toUpperCase()}</span>
+          <span class="card-blurb">${info.blurb}</span>
+        </span>
+      </button>`;
   }
 
   /** The "hangar" panel: live 3D turntable + expanded stats for the pick. */

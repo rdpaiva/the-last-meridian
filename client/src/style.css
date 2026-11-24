@@ -397,6 +397,7 @@
 
 .loadout-card {
   flex: 1;
+  scroll-margin-block: 10px;
   max-width: 300px;
   padding: 10px 14px;
   border: 1px solid rgba(120, 140, 200, 0.25);
@@ -591,7 +592,7 @@ video.faction-portrait-video {
   border-color: rgba(120, 140, 200, 0.45);
 }
 
-/* ── Arena picker: a compact name + blurb card row (no 3D preview) ── */
+/* ── Arena picker: cinematic art with readable copy and tactical insets ── */
 
 .loadout-subheading {
   text-align: center;
@@ -602,40 +603,184 @@ video.faction-portrait-video {
   color: #9aa6c8;
 }
 
-/* Four arena cards — let them wrap to 2×2 on narrow panels. */
+#loadout[data-step="3"] .lo-stage-inner {
+  max-width: 1180px;
+  gap: 14px;
+}
+
+/* Keep mission difficulty compact so the arenas get the visual emphasis. */
+#loadout-difficulty .diff-card {
+  min-height: 0;
+  max-width: none;
+  padding: 12px 18px;
+  gap: 5px;
+}
+
+#loadout-difficulty .card-title {
+  font-size: 12px;
+}
+
 #loadout-maps {
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
 }
 
 .map-card {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  max-width: 320px;
-  padding: 14px 18px;
-}
-
-.map-thumb {
-  flex: 0 0 80px;
-  width: 80px;
-  height: 80px;
-  border-radius: 4px;
-  border: 1px solid rgba(120, 140, 200, 0.18);
-  overflow: hidden;
-  background: #0a0c15;
-}
-
-.map-thumb svg {
+  position: relative;
   display: block;
+  isolation: isolate;
+  overflow: hidden;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  min-height: 190px;
+  aspect-ratio: 1.5;
+  padding: 0;
+  background: #080d17;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  border-radius: 8px;
+  transition: border-color 0.18s, box-shadow 0.18s;
+}
+
+.map-art,
+.map-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.map-art img,
+.map-art-fallback svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 42%;
+}
+
+.map-art {
+  filter: saturate(0.9) brightness(0.94);
+  transition: filter 0.25s, transform 0.35s;
+}
+
+.map-art-mosaic {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.map-scrim {
+  background: linear-gradient(180deg, rgba(3, 7, 14, 0.06) 0%, rgba(3, 7, 14, 0) 35%, rgba(3, 7, 14, 0.5) 60%, #03070e 100%);
+}
+
+.map-card-body {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 16px;
+}
+
+.map-card .card-title {
+  display: block;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #f1f5ff;
+  text-shadow: 0 2px 12px #000;
+}
+
+.map-card .card-blurb {
+  display: block;
+  min-height: 4.5em;
+  margin-top: 6px;
+  font-size: 11px;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+  color: #b9c7dc;
+}
+
+.map-selected {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 5px 7px;
+  border: 1px solid rgba(178, 214, 255, 0.6);
+  border-radius: 3px;
+  background: rgba(6, 14, 27, 0.85);
+  color: #d2e6ff;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  opacity: 0;
+}
+
+.map-tactical {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 50px;
+  height: 50px;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.map-tactical svg {
   width: 100%;
   height: 100%;
 }
 
-/* Maps aren't faction-colored — a neutral lavender glow marks the pick. */
+.map-card:hover .map-art,
+.map-card:focus-visible .map-art,
+.map-card.selected .map-art {
+  filter: saturate(1) brightness(1);
+}
+
+.map-card:hover .map-art {
+  transform: scale(1.035);
+}
+
+.map-card:hover .map-tactical,
+.map-card:focus-visible .map-tactical,
+.map-card.selected .map-tactical,
+.map-card.selected .map-selected {
+  opacity: 1;
+}
+
 .map-card.selected {
-  border-color: #b4befe;
-  box-shadow: 0 0 14px rgba(180, 190, 254, 0.3);
-  background: rgba(180, 190, 254, 0.08);
+  border-color: #b2d6ff;
+  box-shadow: 0 0 0 1px rgba(178, 214, 255, 0.4), 0 5px 22px rgba(74, 125, 196, 0.2);
+}
+
+.map-card:focus-visible {
+  outline: 2px solid #f9e2af;
+  outline-offset: 3px;
+}
+
+@media (max-width: 1100px) {
+  #loadout-maps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .map-card {
+    aspect-ratio: 1.8;
+  }
+}
+
+@media (max-width: 520px) {
+  #loadout-maps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-art,
+  .map-tactical {
+    transition: none;
+  }
+  .map-card:hover .map-art {
+    transform: none;
+  }
 }
 
 /* ── Difficulty cards: big name + blurb tiles, neutral lavender like maps ── */
