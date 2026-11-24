@@ -688,6 +688,7 @@ export class LoadoutMenu {
           <button class="lo-util" id="loadout-controls">Controls</button>
           <button class="lo-util" id="loadout-manual">Field Manual</button>
           <button class="lo-util" id="loadout-replay">Replay Intro</button>
+          <a class="lo-util" href="/privacy.html" target="_blank" rel="noopener">Privacy</a>
           ${adminUtils}
         </div>
         <div class="lo-ctas">
