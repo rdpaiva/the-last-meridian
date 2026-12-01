@@ -65,7 +65,33 @@ Pre-existing uncommitted graphics/model/launch work remains preserved and is
 separate from the frontier commit. The older campaign notes below are history,
 not a request to build seasons. Wing commands remain a separate pending item.
 
-**State (2026-11-10)**: KEEP-WARM, code at `96328db`. Branch `spitfire-v26` was
+**Historical asset work (2026-11-24; model optimization reverted 2026-12-01)**: Browser asset optimization on top of
+`b2500da` (not yet committed/deployed). Separate gameplay GLBs and the public
+Graphics selector are wired into both game clients; hangar previews retain
+the originals. Anchors: `scripts/game-models/README.md`,
+`optimize-gameplay.mjs` + `gameplay-report.json`,
+`client/src/game/GraphicsQuality.ts`, `GameConfig.rendering`, `AssetLoader`,
+and the carrier/wreck/station views. Preserve the human carrier's painted
+side-panel geometry (the export validator guards it). Protocol remains **34**
+from the earlier Crossfire map change (`ddbaca6`). Next verification for the
+owner: play Crossfire on a typical laptop and compare graphics quality modes;
+asset counts are verified, but low-end hardware FPS has not been benchmarked.
+Launch-height follow-up: `LaunchPath.ts` and `GameConfig.launch.bayFlightPath`
+lower both carriers' ships to world Y=-6.5 during staging/catapult, then ease
+them up after clearing the respective mouth. Solo and multiplayer apply the
+same ShipView offset, including respawns; combat/network poses remain planar.
+Both bay interiors were visually checked with their queued ship types.
+The climb now uses quintic easing and tangent-aligned nose pitch, so pitch
+starts and settles smoothly. Follow-up tuning extends the rise from 30 to 120
+units (~6° peak pitch). Each ShipView preserves the visual climb across control
+handoff and turns, resetting on death/teleport. A minimum settling pace finishes
+leveling even if the pilot releases thrust or stops. Shared catapult timing stays
+unchanged. Both clients use this path. Verification: full suite passed (94
+tests), then 21 launch/camera tests passed after adding coast-to-level coverage;
+typecheck/build pass. Browser launch measured ~2.8s to level with no thrust,
+5.8° peak pitch, and no console errors; Choirship fighters also stayed below 6°.
+
+Prior state (2026-11-10): KEEP-WARM, code at `96328db`. Branch `spitfire-v26` was
 fast-forwarded into `main` on 2026-11-10 (the owner's call), so `main` now has
 the www redirect, the rebuilt ship models + tooling, the path and
 canon-pointer update and a test type fix. Merged, NOT deployed.
@@ -304,10 +330,61 @@ recur):
   doc (`git log -p --follow docs/AGENT_KICKOFF.md`) and the dated entries
   in `docs/PHASE1_OPEN_ISSUES.md`.
 
+**Frontier map scope (2026-11-30; supersedes the larger campaign proposal
+below):** Ryan wants to start small: one illustrated frontier map with
+selectable sectors and persistent victory counts for each faction in each
+sector, matching the cinematic arena-selection artwork. First visual concept
+generated with built-in ImageGen; preview only, no game integration:
+`/Users/ryan/.codex/generated_images/01a21da5-f881-7321-87a9-26bcec51b9c3/exec-44977a6e-1fcd-4d95-8355-88b680ca73f1.png`.
+Art direction: amber asteroid belt, violet Veil, teal Eye, wreckage, a proposed
+desert-planet landmark, and the dark Meridian beyond the known-space edge.
+Next suggested step: clickable visual prototype using existing public arenas,
+with labels/counts rendered separately from the artwork. Desert planet can
+remain scenery while `theCanyon` is hidden from the public picker. Then persist
+one server-verified victory per completed match, attributed to the room's
+actual sector; use unique match IDs to prevent duplicate counts. Raw victory
+totals indicate a lead, not territorial ownership. Accounts, faction locks,
+operations, influence weighting and automated seasons are outside this first
+version. No gameplay or deployment changes made in this discussion.
+
+**Campaign planning discussion (2026-11-27; historical proposal only):** Ryan requested
+analysis of a persistent Human/Novari frontier war and seasonal resets as an
+audience-retention feature around Episode 02. Recommendation: test a 28-day
+season with five connected sectors, one featured 48-hour operation, and
+server-verified battles (including AI-filled battles with one person online).
+Preserve pilot history and cosmetic recognition across board resets; keep
+series canon under Ryan's control. Test retention, faction imbalance and bot
+farming before expanding. This narrows the older strategic-persistence brief;
+it is not approval to build that brief's entire backlog. Implementation needs
+durable account IDs (current pilot rows use callsigns), an idempotent persistent
+result ledger at `BattleRoom.onMatchEnded`, campaign matchmaking/rules, and
+room-local configuration (`applyMap`/`applyDifficulty` mutate shared globals).
+No gameplay or deployment changes made; the work order below is unchanged.
+
 **Work order**:
 
 **Frontier accepted (2026-12-01):** merged into local `main` at Ryan's request.
 No deployment or further campaign expansion is queued; reference: `docs/FRONTIER.md`.
+
+1. **Next session: player-issued wing commands** (owner request, 2026-11-24).
+   Continue the gameplay discussion with simple orders the player can give
+   allied AI ships. Review existing wing behavior first, then agree on a small
+   initial command set and controls. Candidate orders to discuss: regroup/cover
+   me, focus a target, defend the carrier, and capture a station; these are
+   suggestions, not an agreed specification. Start with single-player while
+   keeping multiplayer authority and ownership in mind.
+   Anchors: `shared/src/WingCommander.ts`, `shared/src/WingPlan.ts`,
+   `shared/src/AIController.ts` (`setOrder`), `shared/src/ShipController.ts`,
+   `client/src/game/InputManager.ts`, `client/src/game/Hud.ts`, and the
+   `Game.ts` / `NetworkGame.ts` coordinators. Inspect existing command UI/input
+   before adding new controls; account for automatic commander overrides and
+   AI return-to-base behavior.
+   The owner explicitly deferred this work to the next session; no wing-command
+   implementation was started. Preserve the uncommitted model optimization,
+   graphics selector, carrier panel, and launch-motion changes described above.
+
+The previously cleared queue remains in this file's git history before
+2026-11-10; do not automatically reactivate those older items.
 
 **Rules of the road** (already true in code — don't relearn them):
 

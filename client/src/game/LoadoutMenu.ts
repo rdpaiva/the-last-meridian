@@ -28,6 +28,7 @@ import {
   type DifficultyId,
 } from "./Difficulty";
 import type { ShipPreview } from "./ShipPreview";
+import { isGraphicsQuality, loadGraphicsQuality, saveGraphicsQuality } from "./GraphicsQuality";
 import { inviteRoomId } from "../net/NetClient";
 import { overrideCount } from "./ConfigOverrides";
 import { FRONTIER_SECTORS, isSectorId, type FrontierSnapshot } from "@space-duel/shared";
@@ -430,7 +431,7 @@ export class LoadoutMenu {
     // can sit on top of this menu, and its sliders/number fields would be
     // frozen by the preventDefault below).
     const target = e.target as HTMLElement | null;
-    if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
+    if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
     switch (e.code) {
       case "Enter":
         // A focused button (Tab navigation) keeps its native Enter-click —
@@ -702,6 +703,13 @@ export class LoadoutMenu {
           <button class="lo-util" id="loadout-manual">Field Manual</button>
           <button class="lo-util" id="loadout-replay">Replay Intro</button>
           <a class="lo-util" href="/privacy.html" target="_blank" rel="noopener">Privacy</a>
+          <label class="lo-graphics">Graphics
+            <select id="loadout-graphics" aria-label="Graphics quality" title="Rendering resolution · applies on the next launch">
+              <option value="performance">Performance</option>
+              <option value="balanced">Balanced</option>
+              <option value="sharp">Sharp</option>
+            </select>
+          </label>
           ${adminUtils}
         </div>
         <div class="lo-ctas">
@@ -947,6 +955,13 @@ export class LoadoutMenu {
     this.root
       .querySelector<HTMLButtonElement>("#loadout-settings")
       ?.addEventListener("click", () => this.actions.openSettings());
+    const graphics = this.root.querySelector<HTMLSelectElement>("#loadout-graphics");
+    if (graphics) {
+      graphics.value = loadGraphicsQuality();
+      graphics.addEventListener("change", () => {
+        if (isGraphicsQuality(graphics.value)) saveGraphicsQuality(graphics.value);
+      });
+    }
     this.root
       .querySelector<HTMLButtonElement>("#loadout-mapeditor")
       ?.addEventListener("click", () => this.actions.openMapEditor());

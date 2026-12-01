@@ -1,3 +1,4 @@
+import { loadGraphicsQuality, renderPixelRatio } from "./GraphicsQuality";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
@@ -144,6 +145,7 @@ interface Combatant {
  * Babylon coordinate system: default left-handed. Forward = +Z, up = +Y.
  */
 export class Game {
+  private readonly graphicsQuality = loadGraphicsQuality();
   private readonly engine: Engine;
   private readonly scene: Scene;
   private readonly glowLayer: GlowLayer;
@@ -382,9 +384,9 @@ export class Game {
         stencil: false,
         audioEngine: true,
       },
-      true,
+      false, // Resolution is capped by the player's graphics preference.
     );
-    this.engine.setHardwareScalingLevel(1 / window.devicePixelRatio);
+    this.engine.setHardwareScalingLevel(1 / renderPixelRatio(this.graphicsQuality, window.devicePixelRatio));
 
     this.scene = new Scene(this.engine);
     // Exposed for the Babylon Inspector recipe in CLAUDE.md and ad-hoc debugging.
@@ -2323,7 +2325,12 @@ export class Game {
     // every frame (during hitstop the poses simply haven't changed) and
     // BEFORE the camera/FX below so anything parented to a ship root sees
     // this frame's transform.
-    for (const c of this.combatants) c.view.update(c.ship);
+    for (const c of this.combatants) {
+      c.view.updateLaunch(
+        c.ship, this.motherships[c.ship.faction], c.launch !== null,
+        simStepRan && !inHitstop ? deltaSeconds : 0,
+      );
+    }
     // Spin each wreck's mesh to match its (sim-owned) rotation. Reads rotationY
     // every frame so the drift-spin is smooth even though it only advances in
     // advanceSim (frozen during hitstop / after the match, like the rest).
@@ -3008,6 +3015,7 @@ export class Game {
   }
 
   handleResize(): void {
+    this.engine.setHardwareScalingLevel(1 / renderPixelRatio(this.graphicsQuality, window.devicePixelRatio));
     this.engine.resize();
   }
 }

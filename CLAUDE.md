@@ -336,6 +336,7 @@ The whole game's tuning lives in `shared/src/GameConfig.ts`. Major sections:
 | `engineGlow` | Trail dims, response rate |
 | `explosion` | Debris count, durations, flash scale |
 | `scene` | Clear color, delta-time clamp |
+| `rendering` | Client rendering-resolution caps (Performance/Balanced/Sharp). Gameplay and hangar both use the original GLBs; simplified exports were retired on 2026-12-01. |
 
 Adding new tunables? Add a new section here, comment it well, and read from
 the const. The pattern is: **dial things in via GameConfig changes, then

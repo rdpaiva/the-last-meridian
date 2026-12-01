@@ -1856,6 +1856,21 @@ export const GameConfig = {
 
   launch: {
     /**
+     * View-only catapult path, in carrier-local coordinates. Both GLB bay
+     * floors are around y=-5.6 (world y=-8.6 at the carrier's normal height).
+     * Put the ship root ~2.1 units above that floor, rather than at world y=0
+     * beside/above the ceiling. Keep level until the hull clears the mouth,
+     * then rise to the combat plane; the 2D simulation stays at y=0.
+     */
+    bayFlightPath: {
+      humans: { height: -3.5, riseStart: 125 },
+      machines: { height: -3.5, riseStart: 25 },
+    } as Record<Faction, { height: number; riseStart: number }>,
+    /** Long, shallow climb: ~6° peak pitch, at least 1.3s at catapult speed. */
+    riseDistance: 120,
+    /** Finish leveling even if the pilot releases thrust or stops after handoff. */
+    riseMinSpeed: 45,
+    /**
      * Wide-shot hold time before the countdown begins. Camera stays at
      * introZoom (full mothership visible) for this duration, then smoothly
      * zooms in to normal framing as the 3-2-1 digits play.
@@ -3630,6 +3645,12 @@ export const GameConfig = {
     maxAngle: 0.35,
     /** Smoothing rate (1/sec) for the bank lerp — higher = snappier response. */
     rate: 6,
+  },
+
+  /** Client-only rendering preferences; never included in match tuning or net state. */
+  rendering: {
+    defaultQuality: "balanced" as "performance" | "balanced" | "sharp",
+    pixelRatioCaps: { performance: 1, balanced: 1.5, sharp: 2 },
   },
 
   scene: {

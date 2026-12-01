@@ -1,6 +1,7 @@
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 
-import type { ShipPose } from "@space-duel/shared";
+import type { ShipPose, Mothership } from "@space-duel/shared";
+import { LaunchPath } from "../LaunchPath";
 
 /**
  * The Babylon depiction of one ship — the view half of the Ship/ShipView
@@ -16,13 +17,21 @@ import type { ShipPose } from "@space-duel/shared";
  * attach to `root` exactly as they did when Ship owned it.
  */
 export class ShipView {
+  private readonly launchPath = new LaunchPath();
   constructor(readonly root: TransformNode) {}
 
-  /** Copy the pose into the scene node. Call once per frame, before render. */
-  update(pose: ShipPose): void {
+  /** Keep the gentle visual climb running after normal steering resumes. */
+  updateLaunch(pose: ShipPose, home: Mothership, launching: boolean, deltaSeconds: number): void {
+    this.launchPath.update(home, pose, launching, deltaSeconds);
+    this.update(pose, this.launchPath.height, this.launchPath.pitch);
+  }
+
+  /** Copy the pose, with optional view-only launch height and nose pitch. */
+  update(pose: ShipPose, heightOffset = 0, pitch = 0): void {
     this.root.position.x = pose.position.x;
-    this.root.position.y = pose.position.y;
+    this.root.position.y = pose.position.y + heightOffset;
     this.root.position.z = pose.position.z;
+    this.root.rotation.x = pitch;
     this.root.rotation.y = pose.rotationY;
     this.root.rotation.z = -pose.bankAngle;
     // setEnabled only on change: Babylon walks descendants on every call.

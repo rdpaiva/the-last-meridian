@@ -1,3 +1,4 @@
+import { loadGraphicsQuality, renderPixelRatio } from "./GraphicsQuality";
 import { Engine } from "@babylonjs/core/Engines/engine";
 import { Scene } from "@babylonjs/core/scene";
 import { Color3, Color4 } from "@babylonjs/core/Maths/math.color";
@@ -264,6 +265,7 @@ interface Snap {
  * locally. Kills/score ride the shipDied event's `by` attribution.
  */
 export class NetworkGame {
+  private readonly graphicsQuality = loadGraphicsQuality();
   private readonly engine: Engine;
   private readonly scene: Scene;
   private readonly glowLayer: GlowLayer;
@@ -557,9 +559,9 @@ export class NetworkGame {
       canvas,
       true,
       { preserveDrawingBuffer: false, stencil: false, audioEngine: true },
-      true,
+      false, // Resolution is capped by the player's graphics preference.
     );
-    this.engine.setHardwareScalingLevel(1 / window.devicePixelRatio);
+    this.engine.setHardwareScalingLevel(1 / renderPixelRatio(this.graphicsQuality, window.devicePixelRatio));
 
     this.scene = new Scene(this.engine);
     (window as unknown as { __BABYLON_SCENE__: Scene }).__BABYLON_SCENE__ = this.scene;
@@ -1269,11 +1271,15 @@ export class NetworkGame {
       } else {
         this.sampleInto(buf, renderT, this.pose); // writes into this.pose
       }
-      view.update(this.pose);
+      const stub = this.shadows.get(key);
+      if (stub) {
+        view.updateLaunch(this.pose, this.carrierSims[stub.faction], stub.launching, dt);
+      } else {
+        view.update(this.pose);
+      }
       this.updateEngineFx(key, dt);
       // Feed the shadow stub this frame's rendered pose — the sensor picture,
       // radar, RWR and cosmetic missile homing all read the shadows.
-      const stub = this.shadows.get(key);
       if (stub) {
         stub.position.copyFrom(this.pose.position);
         stub.rotationY = this.pose.rotationY;
@@ -3033,6 +3039,7 @@ export class NetworkGame {
   }
 
   handleResize(): void {
+    this.engine.setHardwareScalingLevel(1 / renderPixelRatio(this.graphicsQuality, window.devicePixelRatio));
     this.engine.resize();
   }
 

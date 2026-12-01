@@ -321,7 +321,34 @@
 .lo-utils {
   flex: 1 1 0;
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 18px;
+}
+
+.lo-graphics {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #8a96b8;
+  font: 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.lo-graphics select {
+  max-width: 116px;
+  background: #0c1220;
+  color: #c4ccde;
+  border: 1px solid #35415a;
+  border-radius: 3px;
+  padding: 4px;
+  font: inherit;
+}
+
+.lo-graphics select:focus-visible {
+  outline: 2px solid #e2b66e;
+  outline-offset: 2px;
 }
 
 .lo-hint-side {

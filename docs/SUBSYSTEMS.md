@@ -774,7 +774,28 @@ Full design + as-built notes: `docs/JUMP-DRIVE-AND-RESUPPLY.md`. Built sim/view-
   camera-mount jolt.
 - Continues updating during hitstop so the freeze-frame trembles.
 
+## Launch bay height
+
+Launch height is a shared client depiction (`LaunchPath.ts`, used by both
+Game and NetworkGame). Ships hold/launch near the bay floor at world Y=-6.5
+for the current carrier models, then ease up after clearing each mouth
+(human forward distance 125, Choirship 25; 120-unit rise). `GameConfig.launch`
+owns these per-carrier settings. `ShipView` applies the offset to the root so
+attached engine effects follow; simulation, network poses, weapons, and jump
+arrivals remain on the combat plane. Initial queues and respawn catapults use
+the same path. The visual rise can continue after normal steering resumes.
+A quintic curve eases vertical motion and pitch rate to zero at the joins;
+nose pitch follows the shallow arc, then returns to level. The long arc limits peak pitch
+to about 6° and takes at least 1.3 seconds at maximum catapult speed.
+Each ShipView owns a LaunchPath that preserves climb progress when the launch flag clears, using
+distance flown after handoff so turns cannot rewind the arc. A minimum
+settling pace (`riseMinSpeed`, 45 units/s) finishes the motion even if the
+pilot releases thrust or stops; solo hitstop pauses this advance. Deaths
+and teleports reset it; ordinary bay visits never start a climb. Catapult
+control timing and simulation collision handling are unchanged.
+
 ## SpectatorCamera (death spectate)
+
 - While the player is dead and the redeploy clock runs, the camera follows a
   live ship instead of freezing on the wreck. Client-only view behavior —
   the sim and the wire protocol never see it (`GameConfig.spectator`).
