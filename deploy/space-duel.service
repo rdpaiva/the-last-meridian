@@ -24,6 +24,10 @@ Group=spaceduel
 WorkingDirectory=/opt/space-duel
 Environment=NODE_ENV=production
 Environment=PORT=2567
+# SQLite lives outside the replaceable application bundle. StateDirectory is
+# writable under ProtectSystem=strict and survives deploys/service restarts.
+StateDirectory=space-duel
+Environment=FRONTIER_DB_PATH=/var/lib/space-duel/frontier.sqlite
 # Cap V8's old space well under the droplet's 1GB (shared with Caddy + OS) so
 # major GC runs while the heap is still resident in RAM. Uncapped, the heap
 # grows until the OS swaps part of it out, and a major GC touching swapped
@@ -39,7 +43,7 @@ ExecStart=/usr/bin/env node /opt/space-duel/server.mjs
 Restart=always
 RestartSec=3
 
-# Hardening — the server needs nothing but its bundle and a listen socket.
+# Hardening — only the managed state directory is writable.
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true

@@ -231,6 +231,8 @@ export const BattleState = schema(
     phase: "string",
     /** "" | "humans" | "machines" */
     winner: "string",
+    /** "" | "saved" | "failed" | "not_counted" — server persistence receipt. */
+    frontierResult: "string",
     tick: "number",
     /** Accumulated sim time in ms — the client's interpolation timeline. The
      *  sim (30Hz) and patch (20Hz) rates alias, so snapshots must be

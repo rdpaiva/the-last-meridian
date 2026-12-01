@@ -30,6 +30,8 @@ import {
 import type { ShipPreview } from "./ShipPreview";
 import { inviteRoomId } from "../net/NetClient";
 import { overrideCount } from "./ConfigOverrides";
+import { FRONTIER_SECTORS, isSectorId, type FrontierSnapshot } from "@space-duel/shared";
+import { fetchFrontier, renderFrontier } from "./FrontierMap";
 
 /** How a launch leaves the splash: offline solo, or a server match. */
 export type LaunchMode = "solo" | "online";
@@ -325,6 +327,10 @@ export class LoadoutMenu {
   private detached = false;
   /** Live label override for the online launch CTA ("CONNECTING…", errors). */
   private onlineStatus: string | null = null;
+  private frontierSnapshot: FrontierSnapshot | null = null;
+  private frontierRequested = false;
+  private frontierLoading = false;
+  private frontierFailed = false;
 
   constructor(
     private readonly root: HTMLElement,
@@ -388,8 +394,7 @@ export class LoadoutMenu {
   }
 
   /** The keyboard-walkable rows of the current step. Online mission setup
-   *  keeps the difficulty + arena rows (both picks become the room's when
-   *  this player hosts a fresh one — the ROOM owns them, joiners inherit).
+   *  uses the frontier sector row with fixed Normal difficulty.
    *  An INVITE join gets no picker at all: the friend's room already has its
    *  arena + difficulty, so offering a choice that can't apply would just
    *  mislead. */
@@ -401,7 +406,7 @@ export class LoadoutMenu {
         ? ["map", "difficulty", "role"]
         : ["map", "difficulty"];
     }
-    return inviteRoomId() ? [] : ["map", "difficulty"];
+    return inviteRoomId() ? [] : ["map"];
   }
 
   private readonly onKeyDown = (e: KeyboardEvent): void => {
@@ -436,7 +441,7 @@ export class LoadoutMenu {
         // paths the footer buttons take). main.ts no longer launches on
         // Enter in factionSelect — this owns it.
         e.preventDefault();
-        if (this.step === 1 && this.canContinue()) this.onPlay(this.mode);
+        if (this.step === 1 && this.canContinue()) this.continueSaved();
         else if (this.step < 3) this.advance();
         else this.onPlay(this.mode);
         break;
@@ -482,10 +487,10 @@ export class LoadoutMenu {
           // Two roles — either arrow toggles. (Not persisted; see field doc.)
           this.spectate = !this.spectate;
         } else {
-          const idx =
-            (MAP_OPTIONS.indexOf(this.mapSelection) + dir + MAP_OPTIONS.length) %
-            MAP_OPTIONS.length;
-          this.mapSelection = MAP_OPTIONS[idx];
+          const options: readonly MapId[] = this.mode === "online"
+            ? FRONTIER_SECTORS.map((s) => s.id) : MAP_OPTIONS;
+          const idx = (options.indexOf(this.mapSelection) + dir + options.length) % options.length;
+          this.mapSelection = options[idx];
         }
         e.preventDefault();
         this.saveAndRender();
@@ -498,13 +503,14 @@ export class LoadoutMenu {
   /** Artwork makes the mission step taller on small windows. Keep the
    * keyboard's selected card visible when changing rows or cycling arenas. */
   private scrollActiveSelectionIntoView(): void {
-    this.root.querySelector<HTMLElement>(".loadout-row.active .selected")
+    this.root.querySelector<HTMLElement>(".loadout-row.active .selected, .frontier-sector.selected")
       ?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 
   /** Move to a loadout step, landing the cursor on its first row. */
   private goStep(next: Step): void {
     this.step = next;
+    if (next === 3 && !this.frontierLoading) this.frontierRequested = false;
     this.activeRow = this.rows()[0] ?? "map";
     this.render();
   }
@@ -528,6 +534,12 @@ export class LoadoutMenu {
     return hasSeenIntro() && hasSavedLoadout();
   }
 
+  /** Returning multiplayer pilots see the current frontier before deployment. */
+  private continueSaved(): void {
+    if (this.mode === "online" && !inviteRoomId()) this.goStep(3);
+    else this.onPlay(this.mode);
+  }
+
   /** Switch sides, carrying the ship ROLE across (fighter ↔ fighter, etc.). */
   private setFaction(f: Faction): void {
     if (f === this.faction) return;
@@ -541,6 +553,7 @@ export class LoadoutMenu {
   }
 
   private saveAll(): void {
+    if (this.mode === "online" && !isSectorId(this.mapSelection)) this.mapSelection = "asteroidBelt";
     saveLoadout(this.loadout);
     saveDifficulty(this.difficulty);
     saveMapSelection(this.mapSelection);
@@ -575,7 +588,7 @@ export class LoadoutMenu {
   private render(): void {
     const sameStep = this.root.dataset.step === String(this.step);
     const scrollTop = sameStep ? this.root.querySelector(".lo-stage")?.scrollTop ?? 0 : 0;
-    const mapFocused = document.activeElement?.classList.contains("map-card");
+    const mapFocused = document.activeElement?.matches(".map-card, .frontier-sector");
     this.root.dataset.step = String(this.step);
     const stage =
       this.step === 1 ? this.stageMode() : this.step === 2 ? this.stageHangar() : this.stageMission();
@@ -590,7 +603,7 @@ export class LoadoutMenu {
     if (stageEl) stageEl.scrollTop = scrollTop;
     // Native map buttons remain usable with Tab/Space/Enter across re-renders.
     if (mapFocused && this.activeRow === "map") {
-      const selected = this.root.querySelector<HTMLButtonElement>(".map-card.selected");
+      const selected = this.root.querySelector<HTMLButtonElement>(".map-card.selected, .frontier-sector.selected");
       selected?.focus({ preventScroll: true });
       selected?.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
@@ -647,7 +660,7 @@ export class LoadoutMenu {
     const launchLabel =
       this.mode === "solo"
         ? "LAUNCH"
-        : this.onlineStatus ?? (inviteRoomId() ? "JOIN FRIENDS" : "LAUNCH · FIND MATCH");
+        : this.onlineStatus ?? (inviteRoomId() ? "JOIN FRIENDS" : "DEPLOY TO SECTOR");
     // Returning players (intro seen + saved loadout) get the one-press
     // relaunch on step 1: CONTINUE is the gold primary and Enter's default;
     // NEXT steps down to the secondary dress (Tab reaches it by keyboard).
@@ -655,7 +668,7 @@ export class LoadoutMenu {
     const continueLabel =
       this.mode === "online"
         ? this.onlineStatus ??
-          (inviteRoomId() ? "CONTINUE ▸ JOIN FRIENDS" : "CONTINUE ▸ FIND MATCH")
+          (inviteRoomId() ? "CONTINUE ▸ JOIN FRIENDS" : "CONTINUE ▸ FRONTIER")
         : `CONTINUE ▸ ${SHIP_INFO[this.shipType].name.toUpperCase()}`;
     const cta = continueHere
       ? `<button id="loadout-next" class="loadout-back">NEXT ▸</button>
@@ -716,7 +729,7 @@ export class LoadoutMenu {
           <div class="mode-badge">▶ SELECTED</div>
           <div class="mode-glyph"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 12 L28 34 L20 30 L12 34 Z"/><path d="M44 30 L52 52 L44 48 L36 52 Z"/><path d="M28 24 L38 38" stroke-dasharray="3 3"/></svg></div>
           <div class="mode-name">MULTIPLAYER</div>
-          <div class="mode-desc">Quick-match onto the server, or share your invite link and fly against a friend.</div>
+          <div class="mode-desc">Choose a frontier sector. Fly with other pilots and AI. Every completed battle adds a faction victory.</div>
         </div>
       </div>
       <div class="flight-school-entry${hasCompletedFlightSchool() ? " complete" : ""}">
@@ -777,10 +790,8 @@ export class LoadoutMenu {
       </div>`;
   }
 
-  /** Step 3 — solo: difficulty + arena + deployment; online: the quick-match
-   *  briefing + the difficulty + arena pickers (the ROOM owns both: the picks
-   *  apply when this player's join creates the room; joiners inherit the
-   *  host's board and AI skill level). */
+  /** Step 3 — solo retains arena/difficulty; online uses the illustrated
+   * frontier with persistent totals, or the existing direct-invite briefing. */
   private stageMission(): string {
     const mapCards = MAP_OPTIONS.map((id) => this.mapCard(id)).join("");
     const mapRow = `
@@ -794,16 +805,18 @@ export class LoadoutMenu {
       // An invite join inherits the friend's arena + difficulty — no pickers
       // (rows() agrees).
       const invite = inviteRoomId() !== null;
+      if (!isSectorId(this.mapSelection)) {
+        this.mapSelection = "asteroidBelt";
+        saveMapSelection(this.mapSelection);
+      }
+      if (!invite && !this.frontierRequested) void this.loadFrontier();
       const briefing = invite
-        ? `<b>JOIN FRIENDS</b> — your invite link seats you in your friend's room, on <b>their arena and difficulty</b>. If it's gone, you'll quick-match instead.`
-        : `<b>QUICK MATCH</b> — you'll be seated against the next pilot on the server. Your difficulty and arena picks apply when you start the room; joining one in progress flies its host's setup.<br>
-           After launch the address bar becomes your <b>invite link</b> — share it and a friend joins your room.`;
+        ? `<b>JOIN FRIENDS</b> — join your friend's sector at Normal difficulty. If the room has ended, return to the frontier to choose another battle.`
+        : `Choose a sector, then deploy with your faction. After launch, share the address bar's invite link to bring a friend into your battle.`;
       const info = SHIP_INFO[this.shipType];
       return `
-        <div class="loadout-heading">Mission setup</div>
+        ${invite ? '<div class="loadout-heading">Join your squadron</div>' : renderFrontier(this.mapSelection, this.frontierSnapshot, this.frontierLoading, this.frontierFailed)}
         <div class="online-note">${briefing}</div>
-        ${invite ? "" : mapRow}
-        ${invite ? "" : diffRow}
         <div class="mission-summary">${FACTION_THEME[this.faction].fullName} · ${info.name} ${info.role}</div>`;
     }
     const roleRow = SHOW_OBSERVER
@@ -822,8 +835,32 @@ export class LoadoutMenu {
       ${roleRow}`;
   }
 
+  private async loadFrontier(): Promise<void> {
+    if (this.frontierLoading) return;
+    this.frontierRequested = true;
+    this.frontierLoading = true;
+    this.frontierFailed = false;
+    try {
+      this.frontierSnapshot = await fetchFrontier();
+    } catch {
+      this.frontierFailed = true;
+      this.frontierSnapshot = null;
+    } finally {
+      this.frontierLoading = false;
+      if (!this.detached && this.step === 3) this.render();
+    }
+  }
+
   /** Re-bind every handler after a render (innerHTML wipes the old ones). */
   private bind(): void {
+    this.root.querySelector("#frontier-refresh")?.addEventListener("click", () => {
+      void this.loadFrontier();
+      this.render();
+    });
+    this.root.querySelector("#frontier-deploy")?.addEventListener("click", () => {
+      this.saveAll();
+      this.onPlay("online");
+    });
     for (const el of this.root.querySelectorAll<HTMLElement>(".mode-card")) {
       el.addEventListener("click", () => {
         this.activeRow = "mode";
@@ -859,7 +896,7 @@ export class LoadoutMenu {
         this.render(); // not persisted — plain re-render
       });
     }
-    for (const el of this.root.querySelectorAll<HTMLElement>(".map-card")) {
+    for (const el of this.root.querySelectorAll<HTMLElement>(".map-card, .frontier-sector")) {
       el.addEventListener("click", () => {
         this.activeRow = "map";
         this.mapSelection = el.dataset.map as MapId;
@@ -878,7 +915,7 @@ export class LoadoutMenu {
       ?.addEventListener("click", () => this.onPlay(this.mode));
     this.root
       .querySelector<HTMLButtonElement>("#loadout-continue")
-      ?.addEventListener("click", () => this.onPlay(this.mode));
+      ?.addEventListener("click", () => this.continueSaved());
 
     // Footer utility links: the controls overlay + the old poster-overlay
     // links (Replay Intro / Match Settings) rehomed into the rail.

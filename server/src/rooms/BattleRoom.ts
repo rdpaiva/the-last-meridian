@@ -1,5 +1,8 @@
 import { Room, type Client, ServerError, CloseCode } from "colyseus";
 import { StateView } from "@colyseus/schema";
+import { randomUUID } from "node:crypto";
+import { RoomSimulationContext } from "../RoomSimulationContext";
+import type { FrontierRepository } from "../frontier/FrontierStore";
 
 import {
   BattleSim,
@@ -29,7 +32,8 @@ import {
   isMapSelection,
   resolveMapId,
   applyDifficulty,
-  isDifficultyId,
+  FRONTIER_DIFFICULTY,
+  isSectorId,
 } from "@space-duel/shared";
 
 import {
@@ -103,6 +107,10 @@ const READY_SAFETY_MS = 20_000;
  * replicated `isAI` flag.
  */
 export class BattleRoom extends Room<{ state: BattleState }> {
+  static frontierStore: FrontierRepository | undefined;
+  private readonly simulationContext = new RoomSimulationContext();
+  private readonly matchId = randomUUID();
+  private pilotReady = false;
   private sim!: BattleSim;
   private readonly seats: Seat[] = [];
   private readonly seatBySession = new Map<string, Seat>();
@@ -150,6 +158,10 @@ export class BattleRoom extends Room<{ state: BattleState }> {
   >();
 
   override onCreate(options?: Partial<JoinOptions>): void {
+    this.simulationContext.run(() => this.createBattle(options));
+  }
+
+  private createBattle(options?: Partial<JoinOptions>): void {
     this.setState(new BattleState());
 
     // The room's arena: the CREATING client's selection (its join options are
@@ -164,14 +176,9 @@ export class BattleRoom extends Room<{ state: BattleState }> {
     applyMap(mapId);
     this.state.mapId = mapId;
 
-    // The room's AI skill level, same contract as the arena: the creator's
-    // validated pick (fallback "medium"), applied to GameConfig before the
-    // sim constructs — the AI pilots live in THIS process, so this is the
-    // only apply that tunes them. Joiners inherit via state.difficulty.
-    // Disjoint knobs from the map (ai/commander vs battlefield), so the
-    // apply order doesn't matter.
-    const requested = options?.difficulty;
-    const difficulty = isDifficultyId(requested) ? requested : "medium";
+    // Every scored online battle uses the same AI preset. Each room's
+    // simulation context owns its settings, including dynamic map reads.
+    const difficulty = FRONTIER_DIFFICULTY;
     applyDifficulty(difficulty);
     this.state.difficulty = difficulty;
 
@@ -213,6 +220,7 @@ export class BattleRoom extends Room<{ state: BattleState }> {
     this.state.machinesTier = 0;
     this.state.phase = "launching";
     this.state.winner = "";
+    this.state.frontierResult = "";
     this.state.tick = 0;
     this.state.timeMs = 0;
     this.state.pilotHumans = 0;
@@ -240,7 +248,10 @@ export class BattleRoom extends Room<{ state: BattleState }> {
     });
 
     // First loaded-and-rendering client releases the opening launch.
-    this.onMessage(MSG.ready, () => this.releaseLaunch());
+    this.onMessage(MSG.ready, () => {
+      this.pilotReady = true;
+      this.releaseLaunch();
+    });
 
     // Fixed-dt sim (accumulator): every tick advances EXACTLY 1/SIM_HZ, so a
     // consumed input frame equals the 1/SIM_HZ step the client's prediction
@@ -253,6 +264,10 @@ export class BattleRoom extends Room<{ state: BattleState }> {
   }
 
   override onJoin(client: Client, options: JoinOptions): void {
+    this.simulationContext.run(() => this.joinBattle(client, options));
+  }
+
+  private joinBattle(client: Client, options: JoinOptions): void {
     if (!options || options.protocolVersion !== PROTOCOL_VERSION) {
       throw new ServerError(
         PROTOCOL_MISMATCH,
@@ -397,6 +412,21 @@ export class BattleRoom extends Room<{ state: BattleState }> {
   private onMatchEnded(): void {
     this.matchEnded = true;
     this.lock();
+    const winner = this.sim.winner;
+    const sectorId = this.state.mapId;
+    this.state.frontierResult = "not_counted";
+    if (winner && isSectorId(sectorId) && this.pilotReady && this.seatBySession.size > 0) {
+      try {
+        if (!BattleRoom.frontierStore) throw new Error("Frontier store unavailable");
+        BattleRoom.frontierStore.recordVictory({
+          matchId: this.matchId, sectorId, winner, endedAt: Date.now(), durationMs: this.simTimeMs,
+        });
+        this.state.frontierResult = "saved";
+      } catch (error) {
+        this.state.frontierResult = "failed";
+        console.error("[frontier] Could not save battle", this.matchId, error);
+      }
+    }
     this.clock.setTimeout(
       () => this.disconnect(),
       GameConfig.net.endedRoomLingerSec * 1000,
@@ -407,12 +437,16 @@ export class BattleRoom extends Room<{ state: BattleState }> {
   private releaseLaunch(): void {
     if (this.launchReleased) return;
     this.launchReleased = true;
-    this.sim.stageLaunches(GameConfig.launch.mpHoldSec);
+    this.simulationContext.run(() => this.sim.stageLaunches(GameConfig.launch.mpHoldSec));
   }
 
   // ─── Sim loop ─────────────────────────────────────────────────────────────
 
   private step(deltaMs: number): void {
+    this.simulationContext.run(() => this.stepBattle(deltaMs));
+  }
+
+  private stepBattle(deltaMs: number): void {
     // Fixed-dt accumulator (see onCreate): run whole 1/SIM_HZ ticks, carry the
     // remainder. Capped at a few ticks so a hitch can't burst-advance the sim.
     this.tickAccMs = Math.min(this.tickAccMs + deltaMs, TICK_MS * MAX_CATCHUP_TICKS);

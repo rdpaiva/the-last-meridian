@@ -38,6 +38,7 @@ import {
   type NetEvent,
   type EventsMessage,
   MSG,
+  frontierResultText,
 } from "@space-duel/shared";
 import { Arena } from "./Arena";
 import { Backdrop, selectBackdropUrl } from "./Backdrop";
@@ -1435,6 +1436,8 @@ export class NetworkGame {
       };
       phase?: string;
       winner?: string;
+      mapId?: string;
+      frontierResult?: string;
       pilotHumans?: number;
       pilotBots?: number;
       humansEnergy?: number;
@@ -1524,7 +1527,7 @@ export class NetworkGame {
     this.sensors.rangeScale.humans = this.sensorScaleFor("humans");
     this.sensors.rangeScale.machines = this.sensorScaleFor("machines");
     const phase = state?.phase ?? "launching";
-    this.updatePhase(phase, state?.winner ?? "");
+    this.updatePhase(phase, state?.winner ?? "", frontierResultText(state?.mapId, state?.winner, state?.frontierResult));
 
     // Client sensor sweep over the shadow roster (wall clock — it only ages
     // tracks), then the lock cue the predicted missile fire also uses.
@@ -2998,7 +3001,7 @@ export class NetworkGame {
     return rows;
   }
 
-  private updatePhase(phase: string, winner: string): void {
+  private updatePhase(phase: string, winner: string, frontierReceipt: string): void {
     // Once the end banner is up, nothing may overwrite it: the server locks
     // an ended room and disposes it after net.endedRoomLingerSec, so the
     // connection dying underneath us here is EXPECTED — Enter (rematch) and
@@ -3019,7 +3022,7 @@ export class NetworkGame {
         winner === this.playerFaction ? "victory" : "defeat",
         `KILLS ${this.playerKills} · SCORE ${this.score}${
           this.score > 0 && this.score >= this.bestScore ? " · NEW BEST" : ""
-        }`,
+        }${frontierReceipt ? ` · ${frontierReceipt}` : ""}`,
         // The match leaderboard, straight from the replicated tallies — a
         // late joiner's board is complete because it's state, not events.
         this.scoreRows(),

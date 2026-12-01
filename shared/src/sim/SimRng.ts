@@ -29,6 +29,15 @@ let state = 0;
 /** The seed currently in effect (for logging/repro reports). */
 let currentSeed = 0;
 
+/** Server rooms keep independent streams when sharing one Node process. */
+export function getSimRngState(): { state: number; seed: number } {
+  return { state, seed: currentSeed };
+}
+export function restoreSimRngState(saved: { state: number; seed: number }): void {
+  state = saved.state;
+  currentSeed = saved.seed;
+}
+
 /**
  * Seed the sim RNG. The same seed always yields the same draw sequence.
  * Any finite number is accepted; it is hashed into 32 bits.

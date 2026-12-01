@@ -16,6 +16,22 @@ editing instead of searching.
 
 ---
 
+**Current working state (2026-11-30): Frontier phase 1 implemented locally on
+`frontier-phase-1`, protocol 35.** Owner requested the local branch and complete
+first phase for later review. Multiplayer now offers an illustrated seven-sector
+map, per-sector faction victories, sector-specific matchmaking, fixed Normal
+AI difficulty, and a persisted result receipt on the end screen. SQLite stores
+one immutable result per match UUID; no accounts or capture/season mechanics.
+Node 22.13+ required (`nvm use`). Typecheck and 105 automated tests pass.
+Test instructions and storage/deployment notes:
+`docs/FRONTIER.md`. Not deployed or browser-playtested; owner review is next.
+Anchors: `shared/src/Frontier.ts`, `client/src/game/FrontierMap.ts` +
+`frontier.css`, `LoadoutMenu.stageMission`, `server/src/frontier/FrontierStore.ts`,
+`createGameServer.ts`, `BattleRoom.onMatchEnded`, and `RoomSimulationContext.ts`.
+Pre-existing uncommitted graphics/model/launch work remains preserved and is
+separate from the frontier commit. The older campaign notes below are history,
+not a request to build seasons. Wing commands remain a separate pending item.
+
 **State (2026-11-10)**: KEEP-WARM, code at `96328db`. Branch `spitfire-v26` was
 fast-forwarded into `main` on 2026-11-10 (the owner's call), so `main` now has
 the www redirect, the rebuilt ship models + tooling, the path and
@@ -257,11 +273,8 @@ recur):
 
 **Work order**:
 
-Nothing queued. The owner cleared the queue on 2026-11-10: he will start from
-a fresh review of the game. The items that were here (the scoreboard fix
-record, the Canyon playtest and the fleet doctrine + OBSERVE playtest, with
-their dials and anchors) are in this file's git history before that date.
-File new items here with anchors as they surface.
+**Owner review next:** test frontier selection and saved victories using
+`docs/FRONTIER.md`. No deployment or further campaign expansion is queued.
 
 **Rules of the road** (already true in code — don't relearn them):
 

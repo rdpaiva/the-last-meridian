@@ -17,6 +17,13 @@ npm-debug.log*
 # Vite cache
 .vite/
 
+# Local frontier records (never commit playtest results).
+data/
+server/data/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
 # Blender auto-backups (the .blend sources in art/ ARE tracked)
 *.blend1
 

@@ -9,8 +9,8 @@ import type { InputState } from "./types";
  * message protocol or to GameConfig (balance lives in shared, so a tweak is a
  * both-sides deploy) — see docs/MULTIPLAYER.md → Decisions (protocol version).
  */
-// v34 adds The Crossfire: older clients cannot render the new shared map id.
-export const PROTOCOL_VERSION = 34;
+// v35 adds sector matchmaking, fixed online difficulty and persisted result status.
+export const PROTOCOL_VERSION = 35;
 
 /** Room name registered on the server + asked for by the client. */
 export const BATTLE_ROOM = "battle";
@@ -33,23 +33,14 @@ export interface JoinOptions {
    *  falls back to the seat's AI callsign so no ship flies anonymous). */
   pilotName: string;
   /**
-   * The player's arena selection (a MapId — a concrete map or "random").
-   * Consulted only when THIS join CREATES the room: the creator's pick
-   * becomes the room's arena (BattleRoom resolves + applies it before the
-   * sim constructs, then replicates the concrete id as BattleState.mapId).
-   * Joiners inherit the room's arena; their value is ignored. Typed as
-   * string on the wire — the server validates with isMapSelection and
-   * falls back to "random" rather than trusting the client.
+   * Quick matchmaking filters by this concrete arena/sector id. The client
+   * resolves Random before joining. The server validates before constructing
+   * the sim; direct invite joins inherit the actual room's arena instead.
    */
   mapSelection: string;
   /**
-   * The player's difficulty selection (a DifficultyId). Same contract as
-   * mapSelection: consulted only when THIS join CREATES the room — the
-   * creator's pick becomes the room's AI skill level (BattleRoom applies it
-   * server-side before the sim constructs, then replicates the id as
-   * BattleState.difficulty). Joiners inherit the room's level; their value
-   * is ignored. Typed as string on the wire — the server validates with
-   * isDifficultyId and falls back to "medium" rather than trusting the client.
+   * Legacy wire field. Online frontier rooms always use Normal difficulty,
+   * regardless of this value. Solo difficulty remains player-selectable.
    */
   difficulty: string;
 }

@@ -1,0 +1,64 @@
+.frontier { --frontier-human: #e5ae69; --frontier-novari: #90c8ee; width: 100%; color: #e9edf5; }
+.frontier .humans { color: var(--frontier-human); }
+.frontier .machines { color: var(--frontier-novari); }
+.frontier-heading { display: flex; justify-content: space-between; align-items: end; gap: 16px; margin: 0 0 16px; }
+.frontier-eyebrow { color: #a4b0c3; font-size: 10px; font-weight: 600; letter-spacing: .18em; }
+.frontier h2 { font-size: clamp(22px, 2.6vw, 32px); font-weight: 500; letter-spacing: -.025em; margin: 6px 0 0; }
+.frontier-live { display: flex; align-items: center; gap: 12px; font-size: 11px; color: #a4b0c3; }
+.frontier-live button { background: transparent; border: 1px solid #46516a; color: #dce5f3; padding: 7px 12px; border-radius: 4px; cursor: pointer; }
+.frontier-chart { position: relative; aspect-ratio: 1832 / 859; border: 1px solid #46516a; border-radius: 8px; overflow: hidden; isolation: isolate; background: #080b14; }
+.frontier-background { position: absolute; width: 100%; height: 100%; object-fit: cover; z-index: -3; }
+.frontier-chart-shade { position: absolute; inset: 0; background: linear-gradient(0deg, #030712d9, transparent 25%, #04070c18 75%, #04070c66); z-index: -2; }
+.frontier-meridian { position: absolute; top: 7%; right: 4%; color: #afb8c6; font-size: clamp(8px, 1vw, 12px); letter-spacing: .24em; text-align: right; }
+.frontier-meridian span, .frontier-planet span { display: block; font-size: 8px; letter-spacing: .16em; opacity: .65; margin-top: 7px; }
+.frontier-planet { position: absolute; bottom: 15%; left: 7%; color: #dcc7a9; font-size: 10px; letter-spacing: .2em; }
+.frontier-sector { position: absolute; left: var(--sector-x); top: var(--sector-y); transform: translate(-50%, -50%); display: flex; align-items: center; gap: 9px; padding: 8px 11px; color: #c8cfdd; border: 1px solid #a7b9d23b; border-radius: 5px; background: #080d18c9; box-shadow: 0 3px 18px #0008; cursor: pointer; text-align: left; font: inherit; transition: background .15s, border-color .15s; }
+.frontier-sector:hover { border-color: #d4e0f2; background: #162039ee; }
+.frontier-sector.selected { border-color: #efd7a1; box-shadow: 0 0 0 2px #efd7a125, 0 5px 25px #000b; background: #141c2bee; }
+.frontier button:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+.frontier-beacon { width: 9px; height: 9px; flex: 0 0 9px; border: 1px solid currentColor; border-radius: 50%; box-shadow: 0 0 0 4px #c6d5ef13; }
+.frontier-sector.selected .frontier-beacon { background: currentColor; box-shadow: 0 0 12px currentColor; }
+.frontier-node-label { display: flex; flex-direction: column; gap: 3px; }
+.frontier-designation { font-size: 8px; letter-spacing: .15em; color: #9caac1; }
+.frontier-node-label strong { color: #f2f3f8; font-size: clamp(10px, 1.1vw, 14px); white-space: nowrap; font-weight: 600; }
+.frontier-node-score { font-size: 11px; font-variant-numeric: tabular-nums; }
+.frontier-node-score span { opacity: .45; padding: 0 4px; }
+.frontier-legend { position: absolute; bottom: 4%; left: 3%; right: 3%; display: flex; gap: 18px; color: #a4b0c3; font-size: 10px; }
+.frontier-legend span:last-child { margin-left: auto; }
+.frontier-briefing { display: grid; grid-template-columns: 180px minmax(0, 1fr) 280px; align-items: center; gap: 22px; margin-top: 14px; border: 1px solid #343f54; border-radius: 8px; padding: 16px; background: #0a101ddd; }
+.frontier-briefing > img { width: 100%; height: 114px; object-fit: cover; border-radius: 4px; }
+.frontier h3 { margin: 5px 0 6px; font-size: 22px; font-weight: 500; }
+.frontier-brief-copy p { margin: 0; color: #b3bfd1; font-size: 12px; line-height: 1.5; }
+.frontier-brief-copy .frontier-standing { margin-top: 8px; font-size: 11px; }
+.frontier-counts { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: center; }
+.frontier-counts div { display: flex; flex-direction: column; gap: 3px; }
+.frontier-counts div > span, .frontier-versus { font-size: 8px; letter-spacing: .1em; }
+.frontier-counts strong { font-size: 25px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.frontier-versus { color: #8896ad; }
+.frontier-balance { height: 3px; background: var(--frontier-novari); margin: 9px 0 13px; overflow: hidden; }
+.frontier-balance > span { display: block; height: 100%; background: var(--frontier-human); }
+.frontier-balance.empty { opacity: .25; }
+#frontier-deploy { width: 100%; display: flex; justify-content: space-between; gap: 8px; padding: 11px 14px; background: #dfc18a; color: #13151c; font: inherit; font-size: 12px; font-weight: 700; border: 1px solid #f7dda9; border-radius: 4px; cursor: pointer; }
+#frontier-deploy:hover { background: #f2d9aa; }
+.frontier-footnote { margin: 12px 0 0; color: #a1adc1; font-size: 11px; line-height: 1.5; }
+@media (max-width: 850px) {
+  .frontier-briefing { grid-template-columns: 120px minmax(0, 1fr); gap: 14px; }
+  .frontier-tally { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 20px; align-items: center; }
+  .frontier-balance { display: none; }
+  .frontier-chart { min-height: 380px; }
+  .frontier-background { object-fit: fill; }
+  .frontier-sector { padding: 6px; gap: 5px; }
+  .frontier-legend { flex-wrap: wrap; gap: 7px 14px; }
+  .frontier-legend span:last-child { margin-left: 0; }
+}
+@media (max-width: 580px) {
+  .frontier-heading { align-items: start; flex-direction: column; }
+  .frontier-chart { min-height: 480px; }
+  .frontier-sector { left: clamp(65px, var(--sector-x), calc(100% - 65px)); }
+  .frontier-beacon { display: none; }
+  .frontier-node-label strong { font-size: 11px; }
+  .frontier-briefing { grid-template-columns: 1fr; }
+  .frontier-briefing > img { display: none; }
+  .frontier-tally { display: block; }
+  #frontier-deploy { margin-top: 10px; }
+}

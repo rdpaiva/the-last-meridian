@@ -6,6 +6,8 @@ import {
   PROTOCOL_VERSION,
   isMapSelection,
   sanitizePilotName,
+  resolveMapId,
+  FRONTIER_DIFFICULTY,
   type ConcreteMapId,
   type DifficultyId,
   type JoinOptions,
@@ -20,11 +22,9 @@ export interface NetLoadout {
   shipType: ShipTypeId;
   /** Pilot name for the seat's callsign ("" = server keeps the AI callsign). */
   pilotName?: string;
-  /** Arena selection — becomes the room's map if THIS join creates the room
-   *  (joiners inherit the existing room's arena; see protocol.ts). */
+  /** Quick matches stay in this sector; direct invites inherit their room. */
   mapSelection?: MapId;
-  /** AI skill level — becomes the room's difficulty if THIS join creates the
-   *  room (same creator-owns contract as mapSelection). */
+  /** Legacy selection; online always uses FRONTIER_DIFFICULTY. */
   difficulty?: DifficultyId;
 }
 
@@ -115,8 +115,9 @@ export class NetClient {
       faction: loadout.faction,
       shipType: loadout.shipType,
       pilotName: sanitizePilotName(loadout.pilotName ?? ""),
-      mapSelection: loadout.mapSelection ?? "random",
-      difficulty: loadout.difficulty ?? "medium",
+      // Resolve before matchmaking so a sector choice never seats the pilot elsewhere.
+      mapSelection: resolveMapId(loadout.mapSelection ?? "random"),
+      difficulty: FRONTIER_DIFFICULTY,
     };
   }
 

@@ -17,9 +17,9 @@
  * This is the doorstep the [human] two-tab acceptance test stands on.
  */
 
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
 import { boot, ColyseusTestServer } from "@colyseus/testing";
-import defineConfig from "@colyseus/tools";
+import { createGameServer } from "../../server/src/createGameServer";
 
 import {
   BATTLE_ROOM,
@@ -33,6 +33,7 @@ import {
   type EventsMessage,
 } from "../../shared/src/index";
 import { BattleRoom } from "../../server/src/rooms/BattleRoom";
+import { FrontierStore } from "../../server/src/frontier/FrontierStore";
 
 /** Expected total fleet size = both factions' configured fleet counts. */
 const fleetCount = (f: "humans" | "machines"): number =>
@@ -70,26 +71,95 @@ async function waitUntil(cond: () => boolean, capMs = 15_000): Promise<boolean> 
 }
 
 let colyseus: ColyseusTestServer;
+let frontierStore: FrontierStore;
 
 beforeAll(async () => {
-  colyseus = await boot(
-    defineConfig({
-      initializeGameServer: (gameServer) => {
-        gameServer.define(BATTLE_ROOM, BattleRoom);
-      },
-    }),
-  );
+  colyseus = await boot(createGameServer({
+    recordVictory: (result) => frontierStore.recordVictory(result),
+    snapshot: () => frontierStore.snapshot(),
+  }));
 });
 
 afterAll(async () => {
   await colyseus.shutdown();
+  frontierStore?.close();
+  BattleRoom.frontierStore = undefined;
 });
 
 beforeEach(async () => {
   await colyseus.cleanup();
+  frontierStore?.close();
+  frontierStore = new FrontierStore(":memory:");
+  BattleRoom.frontierStore = frontierStore;
 });
 
 describe("BattleRoom integration", () => {
+  it("serves public totals and refuses client-written victories", async () => {
+    const response = await colyseus.http.get("/frontier");
+    expect(response.data.sectors).toHaveLength(7);
+    expect(response.headers["access-control-allow-origin"]).toBe("*");
+    await expect(colyseus.http.post("/frontier", { body: { winner: "humans", sectorId: "theEye" } })).rejects.toBeDefined();
+    expect(frontierStore.snapshot().sectors.every((s) => s.humans + s.machines === 0)).toBe(true);
+  });
+
+  it("matches the requested sector, reuses its room, and fixes online difficulty", async () => {
+    const belt = await colyseus.sdk.joinOrCreate(BATTLE_ROOM, joinOpts({ mapSelection: "asteroidBelt", difficulty: "easy" }));
+    const eye = await colyseus.sdk.joinOrCreate(BATTLE_ROOM, joinOpts({ mapSelection: "theEye", difficulty: "hard" }));
+    const friend = await colyseus.sdk.joinOrCreate(BATTLE_ROOM, joinOpts({ mapSelection: "asteroidBelt" }));
+    expect(belt.roomId).not.toBe(eye.roomId);
+    expect(friend.roomId).toBe(belt.roomId);
+    const eyeRoom = colyseus.getRoomById<BattleRoom>(eye.roomId);
+    const beltRoom = colyseus.getRoomById<BattleRoom>(belt.roomId);
+    expect(eyeRoom.state.mapId).toBe("theEye");
+    expect(beltRoom.state.mapId).toBe("asteroidBelt");
+    expect(eyeRoom.state.difficulty).toBe("medium");
+    expect(beltRoom.state.difficulty).toBe("medium");
+    // Invite joins deliberately inherit the actual room, not the invitee's stale selection.
+    const invite = await colyseus.sdk.joinById(eye.roomId, joinOpts({ mapSelection: "nebulaVeil" }));
+    expect(invite.roomId).toBe(eye.roomId);
+    await Promise.all([belt.leave(), eye.leave(), friend.leave(), invite.leave()]);
+  });
+
+  it("does not score an unwitnessed AI-only battle", async () => {
+    const room = await colyseus.createRoom(BATTLE_ROOM, joinOpts());
+    const inner = room as unknown as { sim: { motherships: { machines: { takeDamage(n: number): void } } } };
+    inner.sim.motherships.machines.takeDamage(1e9);
+    expect(await waitUntil(() => room.state.phase === "ended")).toBe(true);
+    expect(room.state.frontierResult).toBe("not_counted");
+    expect(frontierStore.snapshot().sectors.every((s) => s.humans + s.machines === 0)).toBe(true);
+  });
+
+  it("credits a Novari victory to the actual sector, not an invitee's stale selection", async () => {
+    const room = await colyseus.createRoom(BATTLE_ROOM, joinOpts({ mapSelection: "theEye" }));
+    const client = await colyseus.connectTo(room, joinOpts({ mapSelection: "nebulaVeil", faction: "machines", shipType: "wraith" }));
+    client.send(MSG.ready, {});
+    expect(await waitUntil(() => (room as unknown as { pilotReady: boolean }).pilotReady)).toBe(true);
+    const inner = room as unknown as { sim: { motherships: { humans: { takeDamage(n: number): void } } } };
+    inner.sim.motherships.humans.takeDamage(1e9);
+    expect(await waitUntil(() => room.state.phase === "ended")).toBe(true);
+    expect(room.state.frontierResult).toBe("saved");
+    expect(frontierStore.snapshot().sectors.find((s) => s.id === "theEye")?.machines).toBe(1);
+    expect(frontierStore.snapshot().sectors.find((s) => s.id === "nebulaVeil")?.machines).toBe(0);
+    await client.leave();
+  });
+
+  it("reports a database failure without crashing or claiming the result was saved", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    BattleRoom.frontierStore = { snapshot: () => frontierStore.snapshot(), recordVictory: () => { throw new Error("disk unavailable"); } };
+    try {
+      const room = await colyseus.createRoom(BATTLE_ROOM, joinOpts({ mapSelection: "nebulaVeil" }));
+      const client = await colyseus.connectTo(room, joinOpts());
+      client.send(MSG.ready, {});
+      expect(await waitUntil(() => (room as unknown as { pilotReady: boolean }).pilotReady)).toBe(true);
+      const inner = room as unknown as { sim: { motherships: { machines: { takeDamage(n: number): void } } } };
+      inner.sim.motherships.machines.takeDamage(1e9);
+      expect(await waitUntil(() => room.state.phase === "ended")).toBe(true);
+      expect(room.state.frontierResult).toBe("failed");
+      expect(room.locked).toBe(true);
+      expect(frontierStore.snapshot().sectors.every((s) => s.humans + s.machines === 0)).toBe(true);
+      await client.leave();
+    } finally { log.mockRestore(); }
+  });
   it(
     "replicates a full AI-backfilled battle to a joining client",
     async () => {
@@ -384,6 +454,9 @@ describe("BattleRoom integration", () => {
         inner.sim.motherships.machines.takeDamage(1e9);
         expect(await waitUntil(() => room.state.phase === "ended")).toBe(true);
         expect(room.state.winner).toBe("humans");
+        expect(room.state.frontierResult).toBe("saved");
+        expect(frontierStore.snapshot().sectors.find((s) => s.id === "openVoid")?.humans).toBe(1);
+        expect(await waitUntil(() => watcher.state.frontierResult === "saved")).toBe(true);
         expect(room.locked).toBe(true);
 
         // A decided match accepts no new pilots: the stale invite link's
@@ -413,6 +486,7 @@ describe("BattleRoom integration", () => {
           await waitUntil(() => watcherKicked),
           "ended room never disposed after the linger window",
         ).toBe(true);
+        expect(frontierStore.snapshot().sectors.find((s) => s.id === "openVoid")?.humans).toBe(1);
       } finally {
         GameConfig.net.endedRoomLingerSec = realLinger;
       }

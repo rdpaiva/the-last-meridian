@@ -35,7 +35,11 @@ npm run preview      # serve the production build locally
 npm run typecheck    # tsc --noEmit
 ```
 
-Node 20.19+ or Node 22 LTS is recommended.
+Node **22.13+** is required for the multiplayer server's built-in SQLite.
+Run `nvm use` to select the version in `.nvmrc`.
+
+For the illustrated multiplayer frontier, persistent sector victories, and
+the two-terminal local playtest, see [Frontier phase 1](docs/FRONTIER.md).
 
 ---
 

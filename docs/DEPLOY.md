@@ -39,7 +39,7 @@ rule is now automatic — just never hand-deploy one half alone.
 
 | Artifact | Purpose |
 |---|---|
-| `npm run build -w @space-duel/server` | esbuild bundle → `server/dist/server.mjs` (self-contained ESM, ~3.8 MB; only `ws`'s optional native peers are external — they're optional, plain Node 20+ runs it) |
+| `npm run build -w @space-duel/server` | esbuild bundle → `server/dist/server.mjs` (self-contained ESM; `ws`'s optional native peers remain external; Node 22.13+ required for SQLite) |
 | `npm run build -w @space-duel/client` | Vite bundle → `client/dist/` (~34 MB with assets; `VITE_SERVER_URL` env bakes the socket URL, base is `/play/`) |
 | `deploy/space-duel.service` | systemd unit (localhost:2567, hardened, auto-restart) — install notes in the file header |
 | `deploy/Caddyfile` | Caddy config REFERENCE — mirror of the live `/etc/caddy/Caddyfile` (homepage, /api, /play/ game client, play. reverse_proxy) |
@@ -130,7 +130,7 @@ curl -I https://the-last-meridian.com/play/version.json
 - **PORT** is the unit's only env knob (default 2567). Change it in the unit
   AND the proxy config together.
 - The server bundle is fully self-contained — no `node_modules`, no npm
-  install on the VM. Node 20+ (22 LTS on the box) is the only runtime
+  install on the VM. Node 22.13+ is the only runtime
   dependency.
 - The apex site is plain static hosting — no SPA rewrite rules needed;
   invite links ride the `#join=` URL hash.
