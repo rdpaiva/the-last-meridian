@@ -1,5 +1,11 @@
 # Film model → game model
 
+**Historical pipeline:** on 2026-12-01 Ryan chose the earlier game ship designs.
+The active Spitfire, Reaver, Bastion and Choirship assets and geometry now come
+from `2d8cb11^`. This pipeline generates the superseded film-based game designs;
+do not use it to overwrite the active models without a new owner request.
+
+
 Turns the Episode 01 film ships (Blender exports) into light game versions:
 scaled to the game footprint, simplified, 512px WebP textures, quantized, with
 the `muzzle.*` / `thruster.*` / `rcs.*` marker empties the game reads.

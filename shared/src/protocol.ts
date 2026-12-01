@@ -9,8 +9,8 @@ import type { InputState } from "./types";
  * message protocol or to GameConfig (balance lives in shared, so a tweak is a
  * both-sides deploy) — see docs/MULTIPLAYER.md → Decisions (protocol version).
  */
-// v35 adds sector matchmaking, fixed online difficulty and persisted result status.
-export const PROTOCOL_VERSION = 35;
+// v36 restores the pre-film ship designs and their matching collision/weapon/launch geometry.
+export const PROTOCOL_VERSION = 36;
 
 /** Room name registered on the server + asked for by the client. */
 export const BATTLE_ROOM = "battle";

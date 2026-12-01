@@ -98,7 +98,7 @@ The browser derives this endpoint from `VITE_SERVER_URL` (localhost by default).
 
 `RoomSimulationContext` keeps each room's config objects and RNG stream separate
 while accommodating the legacy simulation's module globals. It swaps context
-only for synchronous work and restores it afterward. Protocol **35** requires
+only for synchronous work and restores it afterward. Protocol **36** requires
 the matching client and server.
 
 ## Before a future deployment

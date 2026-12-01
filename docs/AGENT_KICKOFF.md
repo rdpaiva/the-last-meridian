@@ -16,7 +16,21 @@ editing instead of searching.
 
 ---
 
-**Ship model rollback (2026-12-01):** Ryan rejected the simplified gameplay
+**Earlier ship designs restored (2026-12-01):** Ryan clarified that he wants
+the designs from BEFORE the November 10 film-model rebuild, not just removal
+of the later simplification. Restored Spitfire, Reaver, Bastion and Choirship
+GLBs from `2d8cb11^`, together with their matching muzzle positions, carrier
+launch/turret mounts, hull footprints and collider boxes. Existing wreck assets
+already use these older designs. Retained their separate collider API.
+The deterministic smoke baseline was restored from the same revision (not
+recaptured); it passes with the restored geometry. Protocol is now **36**.
+Typecheck and 104 tests pass. The active localhost:5173 server was verified
+to serve byte-identical copies of all four older GLBs. Refresh the game tab.
+The displaced film-based game exports are preserved in
+`../Archive/game-assets/2026-12-01-film-designs/`; film/series assets are untouched.
+Frontier sectors and SQLite records remain. Not pushed or deployed.
+
+**Initial model rollback (2026-12-01; superseded above):** Ryan rejected the simplified gameplay
 models and requested the previous graphics. All model loaders now use the
 original `client/public/models/*.glb` files in solo, multiplayer and the hangar.
 All 11 original GLBs were verified unchanged against Git. The uncommitted
