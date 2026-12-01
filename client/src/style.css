@@ -1862,6 +1862,19 @@ body {
   margin-right: 6px;
 }
 
+#hud .hud-invite-clickable {
+  pointer-events: auto;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: rgba(127, 138, 166, 0.45);
+  text-underline-offset: 2px;
+}
+
+#hud .hud-invite-clickable:hover {
+  color: #cdd6f4 !important;
+  text-decoration-color: #cdd6f4;
+}
+
 /* Guided objective card. The canvas remains interactive; only the graduation
    button accepts pointer input. */
 .flight-school {
@@ -2395,6 +2408,30 @@ body {
   color: #cdd6f4;
   letter-spacing: 0.06em;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 14px rgba(0, 0, 0, 0.8);
+}
+
+.end-banner .end-share {
+  pointer-events: auto;
+  margin-top: 2px;
+  padding: 9px 18px;
+  border: 1px solid rgba(229, 174, 105, 0.55);
+  border-radius: 5px;
+  background: rgba(11, 13, 22, 0.78);
+  color: #f3d7a5;
+  font: 700 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0.14em;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.end-banner .end-share:hover {
+  background: rgba(229, 174, 105, 0.22);
+  border-color: #f7dda9;
+}
+
+.end-banner .end-share.copied {
+  border-color: rgba(166, 227, 161, 0.7);
+  color: #a6e3a1;
 }
 
 .end-banner.hidden {
@@ -3216,4 +3253,95 @@ body {
   .set-select {
     grid-column: 1 / 3;
   }
+}
+
+/* Phone-visitor landing card (MobileNotice.ts) — sits above the loadout menu
+   only on narrow touch devices, offering link sharing or the Story Primer. */
+#mobile-notice {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(4, 7, 15, 0.86);
+  backdrop-filter: blur(8px);
+}
+
+#mobile-notice.open {
+  display: flex;
+}
+
+.mobile-notice-card {
+  width: min(400px, 100%);
+  padding: 26px 22px 22px;
+  border: 1px solid rgba(229, 174, 105, 0.42);
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(16, 22, 38, 0.96), rgba(8, 11, 20, 0.98));
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.7);
+  text-align: center;
+  color: #dce5f3;
+}
+
+.mobile-notice-eyebrow {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  color: #dfc18a;
+}
+
+.mobile-notice-card h2 {
+  margin: 10px 0 10px;
+  font-size: 20px;
+  font-weight: 600;
+  color: #f4f7ff;
+}
+
+.mobile-notice-card p {
+  margin: 0 0 20px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #a8b6ce;
+}
+
+.mobile-notice-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mobile-notice-primary {
+  padding: 12px 16px;
+  border: 1px solid #f7dda9;
+  border-radius: 5px;
+  background: #dfc18a;
+  color: #13151c;
+  font: 700 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0.14em;
+  cursor: pointer;
+}
+
+.mobile-notice-secondary {
+  padding: 11px 16px;
+  border: 1px solid rgba(116, 199, 236, 0.6);
+  border-radius: 5px;
+  background: rgba(116, 199, 236, 0.12);
+  color: #bfe9f7;
+  font: 700 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0.14em;
+  cursor: pointer;
+}
+
+.mobile-notice-ghost {
+  margin-top: 4px;
+  padding: 8px 12px;
+  border: none;
+  background: transparent;
+  color: #8a96b8;
+  font: 500 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0.08em;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }

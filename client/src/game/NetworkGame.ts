@@ -320,6 +320,10 @@ export class NetworkGame {
   /** Our own replicated scoreboard row, refreshed on each rebuild (null until
    *  the server has stamped one with our sessionId). The banner's authority. */
   private myRow: ScoreRow | null = null;
+  /** Human sessionIds already seen in this match (unfiltered scores map), so
+   *  mid-match human arrivals trigger a single reinforcement callout. */
+  private readonly knownHumanOwners = new Set<string>();
+  private humansHydrated = false;
 
   // Interpolation state, keyed by ship id.
   private readonly snaps = new Map<string, Snap[]>();
@@ -689,7 +693,7 @@ export class NetworkGame {
     this.starfield = planetside ? null : new Starfield(this.scene, this.cameraRig.camera);
     this.hud = new Hud(hudRoot);
     this.hud.setLaunchOverlay("STAND BY");
-    this.hud.showInviteHint(); // the address bar is the WITH FRIENDS link
+    this.hud.showInviteHint(() => this.copyInviteLink()); // the address bar is the WITH FRIENDS link
     this.nameplates = new Nameplates(this.scene, this.cameraRig.camera, hudRoot);
 
     this.input = new InputManager();
@@ -869,6 +873,19 @@ export class NetworkGame {
     this.reconnecting = false;
   }
 
+  /** Copy the live room invite URL (`#join=<roomId>`) for a friend. */
+  private copyInviteLink(): void {
+    if (this.ended) return;
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(window.location.href).then(
+        () => this.hud.flashInviteCopied(true),
+        () => this.hud.flashInviteCopied(false),
+      );
+    } else {
+      this.hud.flashInviteCopied(false);
+    }
+  }
+
   private readonly onKeyDown = (e: KeyboardEvent): void => {
     this.sound.unlock();
     if (e.code === "KeyM") {
@@ -876,16 +893,7 @@ export class NetworkGame {
       this.hud.setMuted(this.sound.isMuted);
     }
     if (e.code === "KeyI" && !this.ended) {
-      // Copy the invite link (the address bar carries #join=<roomId>). After
-      // the end the room is locked — there is nothing to invite into.
-      if (navigator.clipboard) {
-        navigator.clipboard.writeText(window.location.href).then(
-          () => this.hud.flashInviteCopied(true),
-          () => this.hud.flashInviteCopied(false),
-        );
-      } else {
-        this.hud.flashInviteCopied(false); // insecure context — no clipboard
-      }
+      this.copyInviteLink();
     }
     if (e.code === "Enter" && this.ended) {
       // The flag's value is the relaunch MODE (main.ts): rejoin a match. The
@@ -2986,7 +2994,27 @@ export class NetworkGame {
     };
     const rows: ScoreRow[] = [];
     this.myRow = null;
+    let sawAnyScoreRow = false;
     state.scores?.forEach((e) => {
+      sawAnyScoreRow = true;
+      // Detect mid-match human pilot arrivals off the unfiltered scores map
+      // (so sensor fog-of-war / nebulas never hide or re-trigger arrivals).
+      if (!e.isAI && e.owner !== "") {
+        if (!this.humansHydrated) {
+          this.knownHumanOwners.add(e.owner);
+        } else if (e.owner !== this.net.sessionId && !this.knownHumanOwners.has(e.owner)) {
+          this.knownHumanOwners.add(e.owner);
+          if (!this.ended) {
+            const faction = e.faction === "machines" ? "machines" : "humans";
+            const label = FACTION_THEME[faction].label;
+            const name = (e.callsign || "PILOT").toUpperCase();
+            this.hud.showStrategicToast(
+              `REINFORCEMENT — ${name} JOINED ${label}`,
+              faction === this.playerFaction ? "good" : "bad",
+            );
+          }
+        }
+      }
       // A seat's bot ledger, parked while a human flies that seat, with
       // nothing on it yet: pure noise on the board. A bot that scored before
       // the human sat down keeps its earned row.
@@ -3004,6 +3032,7 @@ export class NetworkGame {
       if (isPlayer) this.myRow = row;
       rows.push(row);
     });
+    if (sawAnyScoreRow && !this.humansHydrated) this.humansHydrated = true;
     return rows;
   }
 

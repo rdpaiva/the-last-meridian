@@ -308,7 +308,30 @@ export class Hud {
     const banner = document.createElement("div");
     banner.id = "end-banner";
     banner.className = "end-banner hidden";
-    banner.innerHTML = `<div class="end-title"></div><div class="end-stats"></div><div class="end-board"></div><div class="end-sub"></div>`;
+    banner.innerHTML = `<div class="end-title"></div><div class="end-stats"></div><div class="end-board"></div><div class="end-sub"></div><button type="button" class="end-share">INVITE A WINGMAN · COPY GAME LINK</button>`;
+    const shareBtn = banner.querySelector<HTMLButtonElement>(".end-share");
+    shareBtn?.addEventListener("click", () => {
+      const cleanUrl = `${window.location.origin}${window.location.pathname}`;
+      const flash = (ok: boolean): void => {
+        if (!shareBtn) return;
+        shareBtn.textContent = ok
+          ? "LINK COPIED — SHARE WITH A WINGMAN"
+          : "COPY FAILED — SHARE ADDRESS BAR";
+        shareBtn.classList.toggle("copied", ok);
+        window.setTimeout(() => {
+          shareBtn.textContent = "INVITE A WINGMAN · COPY GAME LINK";
+          shareBtn.classList.remove("copied");
+        }, 2500);
+      };
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(cleanUrl).then(
+          () => flash(true),
+          () => flash(false),
+        );
+      } else {
+        flash(false);
+      }
+    });
     document.body.appendChild(banner);
     this.endBannerEl = banner;
 
@@ -856,10 +879,19 @@ export class Hud {
 
   /**
    * Reveal the invite-link row (multiplayer-only, like the pilots row — the
-   * address bar carries `#join=<roomId>`, and I copies it for a friend).
+   * address bar carries `#join=<roomId>`, and I or clicking copies it).
    */
-  showInviteHint(): void {
+  showInviteHint(onCopy?: () => void): void {
     if (this.inviteRowEl) this.inviteRowEl.style.display = "";
+    if (onCopy && this.inviteEl && !this.inviteEl.dataset.bound) {
+      this.inviteEl.dataset.bound = "1";
+      this.inviteEl.classList.add("hud-invite-clickable");
+      this.inviteEl.title = "Copy live match invite link (or press I)";
+      this.inviteEl.addEventListener("click", (e) => {
+        e.stopPropagation();
+        onCopy();
+      });
+    }
   }
 
   /** Flash the invite row's result, then revert to the dim key hint. */

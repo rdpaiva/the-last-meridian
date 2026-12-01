@@ -20,6 +20,7 @@ import { applyMap, resolveMapId, loadSavedMapSelection } from "./game/Maps";
 import { MapEditor, loadDraftMap, type DraftMap } from "./game/MapEditor";
 import { applyDifficulty, loadSavedDifficulty } from "./game/Difficulty";
 import { FieldManual } from "./game/FieldManual";
+import { maybeShowMobileNotice } from "./game/MobileNotice";
 import {
   loadSavedLoadout,
   loadPilotName,
@@ -55,6 +56,7 @@ const loadoutRoot = document.getElementById("loadout") as HTMLDivElement | null;
 const manualRoot = document.getElementById("field-manual") as HTMLDivElement | null;
 const settingsRoot = document.getElementById("settings") as HTMLDivElement | null;
 const mapEditorRoot = document.getElementById("map-editor") as HTMLDivElement | null;
+const mobileNoticeRoot = document.getElementById("mobile-notice") as HTMLDivElement | null;
 
 if (!canvas) throw new Error("Canvas #renderCanvas not found in DOM");
 if (!hudRoot) throw new Error("HUD root #hud not found in DOM");
@@ -523,6 +525,12 @@ if (restartMode && restartMode !== "online") {
   // intro when they advance to the hangar; returning players get the gold
   // CONTINUE CTA for a one-press relaunch.
   setState("factionSelect");
+  if (restartMode !== "online") {
+    maybeShowMobileNotice(mobileNoticeRoot, () => {
+      unlockAudio();
+      setState("intro");
+    });
+  }
 
   // Browsers hold the AudioContext until a user gesture — the first pointer
   // or key press on the splash starts (or resumes) the menu music. Guarded so
