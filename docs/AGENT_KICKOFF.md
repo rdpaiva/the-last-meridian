@@ -17,7 +17,7 @@ editing instead of searching.
 ---
 
 **Current working state (2026-11-30): Frontier phase 1 implemented locally on
-`frontier-phase-1`, protocol 35.** Owner requested the local branch and complete
+`frontier-phase-1`, protocol 35 (implementation commit `7ee1387`).** Owner requested the local branch and complete
 first phase for later review. Multiplayer now offers an illustrated seven-sector
 map, per-sector faction victories, sector-specific matchmaking, fixed Normal
 AI difficulty, and a persisted result receipt on the end screen. SQLite stores
