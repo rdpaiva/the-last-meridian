@@ -1,6 +1,7 @@
 # Frontier phase 1
 
-Local branch: `frontier-phase-1`. No deployment performed.
+Accepted by Ryan and merged into local `main` on 2026-12-01.
+The original `frontier-phase-1` branch is retained. Not pushed or deployed.
 
 Multiplayer mission selection is one illustrated frontier with seven selectable
 sectors, corresponding to the existing public arenas. Selecting a sector shows

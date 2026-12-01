@@ -16,7 +16,14 @@ editing instead of searching.
 
 ---
 
-**Current working state (2026-11-30): Frontier phase 1 implemented locally on
+**Accepted and merged (2026-12-01):** Ryan approved frontier phase 1 and
+requested the merge. Local `main` was fast-forwarded to `d0723de`, including
+implementation `7ee1387` and its existing arena-art/Crossfire/analytics ancestors.
+No gameplay changed during the merge; the implementation had passed typecheck
+and 105 tests. All 31 pre-existing modified/untracked files were verified
+unchanged during the branch switch. Not pushed or deployed.
+
+**Implementation state (2026-11-30): Frontier phase 1 implemented locally on
 `frontier-phase-1`, protocol 35 (implementation commit `7ee1387`).** Owner requested the local branch and complete
 first phase for later review. Multiplayer now offers an illustrated seven-sector
 map, per-sector faction victories, sector-specific matchmaking, fixed Normal
@@ -24,7 +31,7 @@ AI difficulty, and a persisted result receipt on the end screen. SQLite stores
 one immutable result per match UUID; no accounts or capture/season mechanics.
 Node 22.13+ required (`nvm use`). Typecheck and 105 automated tests pass.
 Test instructions and storage/deployment notes:
-`docs/FRONTIER.md`. Not deployed or browser-playtested; owner review is next.
+`docs/FRONTIER.md`. Owner accepted this version on 2026-12-01; not deployed.
 Anchors: `shared/src/Frontier.ts`, `client/src/game/FrontierMap.ts` +
 `frontier.css`, `LoadoutMenu.stageMission`, `server/src/frontier/FrontierStore.ts`,
 `createGameServer.ts`, `BattleRoom.onMatchEnded`, and `RoomSimulationContext.ts`.
@@ -273,8 +280,8 @@ recur):
 
 **Work order**:
 
-**Owner review next:** test frontier selection and saved victories using
-`docs/FRONTIER.md`. No deployment or further campaign expansion is queued.
+**Frontier accepted (2026-12-01):** merged into local `main` at Ryan's request.
+No deployment or further campaign expansion is queued; reference: `docs/FRONTIER.md`.
 
 **Rules of the road** (already true in code — don't relearn them):
 
