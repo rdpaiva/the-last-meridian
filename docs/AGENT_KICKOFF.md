@@ -16,6 +16,18 @@ editing instead of searching.
 
 ---
 
+**Ship model rollback (2026-12-01):** Ryan rejected the simplified gameplay
+models and requested the previous graphics. All model loaders now use the
+original `client/public/models/*.glb` files in solo, multiplayer and the hangar.
+All 11 original GLBs were verified unchanged against Git. The uncommitted
+optimized exports and generator/report/lockfile were retired to
+`../Archive/game-assets/2026-12-01-gameplay-optimization/`, with their routing
+and tooling patch preserved. The original model files were already committed,
+so reverting their uncommitted routing introduces no new model binary changes.
+The frontier map, SQLite scores, launch animation and resolution preferences
+remain. Typecheck and all 104 tests pass (the retired asset-export check was
+removed). No deployment. Do not reactivate the historical optimization below.
+
 **Accepted and merged (2026-12-01):** Ryan approved frontier phase 1 and
 requested the merge. Local `main` was fast-forwarded to `d0723de`, including
 implementation `7ee1387` and its existing arena-art/Crossfire/analytics ancestors.
