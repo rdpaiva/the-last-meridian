@@ -1,7 +1,16 @@
 import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { FRONTIER_SECTORS, isSectorId, type FrontierSnapshot, type SectorId, type Faction } from "@space-duel/shared";
+import {
+  FRONTIER_SECTORS,
+  isSectorId,
+  type FrontierSnapshot,
+  type RecentBattle,
+  type SectorId,
+  type Faction,
+} from "@space-duel/shared";
+
+const RECENT_BATTLES_LIMIT = 5;
 
 export interface BattleResult {
   matchId: string;
@@ -61,7 +70,20 @@ export class FrontierStore implements FrontierRepository {
         sector[row.winner] = Number(row.victories);
       }
     }
-    return { sectors, updatedAt: new Date().toISOString() };
+    const recentRows = this.db.prepare(`SELECT sector_id, winner, ended_at, duration_ms
+      FROM frontier_results ORDER BY ended_at DESC, rowid DESC LIMIT ?`).all(RECENT_BATTLES_LIMIT);
+    const recent: RecentBattle[] = [];
+    for (const row of recentRows) {
+      if (isSectorId(row.sector_id) && (row.winner === "humans" || row.winner === "machines")) {
+        recent.push({
+          sectorId: row.sector_id,
+          winner: row.winner,
+          endedAt: Number(row.ended_at),
+          durationMs: Number(row.duration_ms),
+        });
+      }
+    }
+    return { sectors, recent, updatedAt: new Date().toISOString() };
   }
 
   close(): void { this.db.close(); }

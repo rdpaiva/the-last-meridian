@@ -9,6 +9,7 @@ import { SettingsMenu } from "./game/SettingsMenu";
 import {
   PROTOCOL_MISMATCH,
   FACTION_FULL,
+  RATE_LIMITED,
   applyMap as applyServerMap,
   applyMapConfig,
   GameConfig,
@@ -20,7 +21,6 @@ import { MapEditor, loadDraftMap, type DraftMap } from "./game/MapEditor";
 import { applyDifficulty, loadSavedDifficulty } from "./game/Difficulty";
 import { FieldManual } from "./game/FieldManual";
 import {
-  hasSeenIntro,
   loadSavedLoadout,
   loadPilotName,
   markIntroSeen,
@@ -341,7 +341,12 @@ async function startOnline(base: ReturnType<typeof loadSavedLoadout>): Promise<v
         // flashes unreadably and the player lands in a stranger's room with
         // no explanation. Dropping the dead hash makes the next launch
         // press an ordinary quick match.
-        if ((err as { code?: number }).code === PROTOCOL_MISMATCH) throw err;
+        if (
+          (err as { code?: number }).code === PROTOCOL_MISMATCH ||
+          (err as { code?: number }).code === RATE_LIMITED
+        ) {
+          throw err;
+        }
         if ((err as { code?: number }).code === FACTION_FULL) {
           setStatus("FRIEND'S MATCH — that side is full; switch factions to join");
           return;
@@ -382,10 +387,13 @@ async function startOnline(base: ReturnType<typeof loadSavedLoadout>): Promise<v
     console.error("[online] failed to join:", err);
     // A protocol mismatch is a stale build, not an outage — say so. The code
     // rides the Colyseus ServerError through to the client error object.
+    const code = (err as { code?: number }).code;
     setStatus(
-      (err as { code?: number }).code === PROTOCOL_MISMATCH
+      code === PROTOCOL_MISMATCH
         ? "NEW VERSION — refresh to update (⌘⇧R)"
-        : "SERVER UNAVAILABLE — try again, or play solo",
+        : code === RATE_LIMITED
+          ? "TOO MANY CONNECTIONS — wait a moment and try again"
+          : "SERVER UNAVAILABLE — try again, or play solo",
     );
   } finally {
     connecting = false;
@@ -404,10 +412,6 @@ let mapEditor: MapEditor | null = null;
 let cinematic: IntroCinematic | null = null;
 /** Where BACK/Esc returns to from the settings overlay. */
 let settingsReturn: SplashState = "factionSelect";
-/** Where the intro hands off when it ends: the hangar (the first-run gate on
- *  MODE → HANGAR advances the menu) or wherever the menu already was (Replay
- *  Intro). */
-let introReturn: "hangar" | "stay" = "stay";
 
 /** The loadout footer rail renders its own "Match Settings · N" label from
  *  overrideCount() — a refresh re-reads it when settings change. */
@@ -434,17 +438,7 @@ function setState(next: SplashState): void {
       if (!preview) preview = new ShipPreview();
       if (!menu) {
         menu = new LoadoutMenu(loadoutRoot!, preview, startGame, {
-          firstRunIntro: () => {
-            // The MODE → HANGAR gate: first-timers see the story cinematic
-            // before choosing a side. Returns true when it intercepts (the
-            // menu holds; finishIntro() advances it to the hangar after).
-            if (hasSeenIntro()) return false;
-            introReturn = "hangar";
-            setState("intro");
-            return true;
-          },
           replayIntro: () => {
-            introReturn = "stay";
             setState("intro");
           },
           openSettings: () => {
@@ -497,18 +491,12 @@ function setState(next: SplashState): void {
   }
 }
 
-/** Intro over (film finished or skipped): back to the loadout —
- *  advancing into the hangar when the intro was the first-run MODE → HANGAR
- *  gate. */
+/** Intro over (film finished or skipped): return to the loadout and refresh
+ *  its primer label. */
 function finishIntro(): void {
   markIntroSeen();
-  const toHangar = introReturn === "hangar";
-  introReturn = "stay";
   setState("factionSelect");
-  // First-timers land in the hangar with the gold ROOKIE PILOTS callout
-  // pointing at the Field Manual (LoadoutMenu.rookieCallout) — a link beats
-  // a forced overlay, so the manual is never auto-opened.
-  if (toHangar) menu?.enterHangar();
+  menu?.refresh();
 }
 
 // End-of-match restart (Enter on the result banner): the flag's VALUE is the

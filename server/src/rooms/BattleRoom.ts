@@ -1,8 +1,10 @@
-import { Room, type Client, ServerError, CloseCode } from "colyseus";
+import { Room, type Client, type AuthContext, ServerError, CloseCode } from "colyseus";
 import { StateView } from "@colyseus/schema";
 import { randomUUID } from "node:crypto";
 import { RoomSimulationContext } from "../RoomSimulationContext";
 import type { FrontierRepository } from "../frontier/FrontierStore";
+import type { LiveSectorRegistry } from "../frontier/LiveSectorRegistry";
+import type { ConnectionGuard } from "../security/ConnectionGuard";
 
 import {
   BattleSim,
@@ -18,6 +20,7 @@ import {
   type DamageTarget,
   type Faction,
   type InputMessage,
+  type InputState,
   type JoinOptions,
   type ShipTypeId,
   type NetEvent,
@@ -25,6 +28,7 @@ import {
   PROTOCOL_VERSION,
   PROTOCOL_MISMATCH,
   FACTION_FULL,
+  RATE_LIMITED,
   MSG,
   aiCallsign,
   sanitizePilotName,
@@ -95,6 +99,33 @@ const HOLD_FOR_READY_SEC = 3600;
  *  sends MSG.ready — crashed mid-load, ancient build — can't stall the match). */
 const READY_SAFETY_MS = 20_000;
 
+/** Policy gating when a finished battle counts toward the persistent frontier. */
+export interface FrontierScoringPolicy {
+  /** Minimum simulated match duration (ms) before a victory counts. */
+  minDurationMs: number;
+  /** Require at least one non-neutral human input during active play. */
+  requireHumanInput: boolean;
+}
+
+export const DEFAULT_FRONTIER_POLICY: FrontierScoringPolicy = {
+  minDurationMs: 30_000,
+  requireHumanInput: true,
+};
+
+/** True when a pilot sent any real control input (flight, turn, or weapons). */
+function isActivePilotInput(input: InputState): boolean {
+  return Boolean(
+    input.thrust ||
+      input.reverse ||
+      input.strafeLeft ||
+      input.strafeRight ||
+      input.fire ||
+      input.fireMissile ||
+      input.jumpPressed ||
+      Math.abs(input.turn) > 0.01,
+  );
+}
+
 /**
  * Server-authoritative battle room (docs/MULTIPLAYER.md Phase 1). Runs the
  * shared BattleSim at a fixed tick and replicates a small per-ship state to
@@ -108,9 +139,18 @@ const READY_SAFETY_MS = 20_000;
  */
 export class BattleRoom extends Room<{ state: BattleState }> {
   static frontierStore: FrontierRepository | undefined;
+  static liveRegistry: LiveSectorRegistry | undefined;
+  static connectionGuard: ConnectionGuard | undefined;
+  static frontierPolicy: FrontierScoringPolicy = DEFAULT_FRONTIER_POLICY;
+
+  /** Built-in Colyseus per-client WS flood guard (2× the 30 Hz input rate). */
+  override maxMessagesPerSecond = 60;
+
   private readonly simulationContext = new RoomSimulationContext();
   private readonly matchId = randomUUID();
   private pilotReady = false;
+  private humanInputObserved = false;
+  private readonly clientIps = new Map<string, string>();
   private sim!: BattleSim;
   private readonly seats: Seat[] = [];
   private readonly seatBySession = new Map<string, Seat>();
@@ -175,6 +215,9 @@ export class BattleRoom extends Room<{ state: BattleState }> {
     const mapId = resolveMapId(isMapSelection(selection) ? selection : "random");
     applyMap(mapId);
     this.state.mapId = mapId;
+    if (isSectorId(mapId)) {
+      BattleRoom.liveRegistry?.registerRoom(this.roomId, mapId);
+    }
 
     // Every scored online battle uses the same AI preset. Each room's
     // simulation context owns its settings, including dynamic map reads.
@@ -239,6 +282,9 @@ export class BattleRoom extends Room<{ state: BattleState }> {
       if (!msg?.input) return;
       const seat = this.seatBySession.get(client.sessionId);
       if (!seat) return;
+      if (this.sim.state === "playing" && isActivePilotInput(msg.input)) {
+        this.humanInputObserved = true;
+      }
       if (seat.combatant.launch !== null) {
         seat.net.setInput(msg.input);
         seat.lastInputSeq = msg.seq;
@@ -263,8 +309,31 @@ export class BattleRoom extends Room<{ state: BattleState }> {
     this.setPatchRate(1000 / PATCH_HZ);
   }
 
+  override onAuth(client: Client, _options: Partial<JoinOptions>, context: AuthContext): { ip: string } {
+    const guard = BattleRoom.connectionGuard;
+    if (!guard) return { ip: "unknown" };
+    const ip = guard.resolveIp(context);
+    const verdict = guard.checkAndTrackJoin(ip, client.sessionId);
+    if (!verdict.ok) {
+      throw new ServerError(
+        RATE_LIMITED,
+        verdict.reason === "concurrent"
+          ? "too many concurrent connections from this address"
+          : "join rate limit exceeded",
+      );
+    }
+    this.clientIps.set(client.sessionId, ip);
+    return { ip };
+  }
+
   override onJoin(client: Client, options: JoinOptions): void {
-    this.simulationContext.run(() => this.joinBattle(client, options));
+    try {
+      this.simulationContext.run(() => this.joinBattle(client, options));
+    } catch (err) {
+      BattleRoom.connectionGuard?.releaseSession(client.sessionId);
+      this.clientIps.delete(client.sessionId);
+      throw err;
+    }
   }
 
   private joinBattle(client: Client, options: JoinOptions): void {
@@ -310,14 +379,20 @@ export class BattleRoom extends Room<{ state: BattleState }> {
       visibleEnemies: new Set(),
     });
     this.syncClientViews();
+    this.syncLiveRegistry();
 
     this.retaskLeader(seat.faction);
   }
 
   override async onLeave(client: Client, code?: number): Promise<void> {
+    BattleRoom.connectionGuard?.releaseSession(client.sessionId);
     const seat = this.seatBySession.get(client.sessionId);
-    if (!seat) return;
+    if (!seat) {
+      this.clientIps.delete(client.sessionId);
+      return;
+    }
     this.seatBySession.delete(client.sessionId);
+    this.syncLiveRegistry();
     // Hand the seat back to its AI brain either way — the match stays
     // balanced whether or not the pilot comes back.
     seat.occupant = null;
@@ -336,6 +411,7 @@ export class BattleRoom extends Room<{ state: BattleState }> {
       // decided: there is nothing to reclaim a seat INTO, and a held
       // reservation would only delay the ended room's disposal.
       this.clientViews.delete(client.sessionId);
+      this.clientIps.delete(client.sessionId);
       seat.pilotCallsign = "";
       seat.pilotRowId = "";
       return;
@@ -350,6 +426,8 @@ export class BattleRoom extends Room<{ state: BattleState }> {
     try {
       await this.allowReconnection(client, GameConfig.net.reconnectGraceSec);
       // Reclaimed: same restore as onJoin, wearing the name the seat had.
+      const ip = this.clientIps.get(client.sessionId);
+      if (ip) BattleRoom.connectionGuard?.trackSession(ip, client.sessionId);
       seat.reserved = null;
       seat.occupant = client.sessionId;
       seat.combatant.controller = seat.net;
@@ -368,6 +446,7 @@ export class BattleRoom extends Room<{ state: BattleState }> {
         seat.pilotRowId !== "" ? seat.pilotRowId : this.pilotRowKey("", client.sessionId),
       );
       this.seatBySession.set(client.sessionId, seat);
+      this.syncLiveRegistry();
       this.retaskLeader(seat.faction);
     } catch {
       // Window elapsed (or the room disposed): the AI keeps the seat. The
@@ -377,7 +456,27 @@ export class BattleRoom extends Room<{ state: BattleState }> {
       seat.pilotCallsign = "";
       seat.pilotRowId = "";
       this.clientViews.delete(client.sessionId);
+      this.clientIps.delete(client.sessionId);
     }
+  }
+
+  override onDispose(): void {
+    BattleRoom.liveRegistry?.removeRoom(this.roomId);
+    for (const sessionId of this.clientIps.keys()) {
+      BattleRoom.connectionGuard?.releaseSession(sessionId);
+    }
+    this.clientIps.clear();
+  }
+
+  private syncLiveRegistry(): void {
+    if (!BattleRoom.liveRegistry) return;
+    let humans = 0;
+    let machines = 0;
+    for (const seat of this.seatBySession.values()) {
+      if (seat.faction === "humans") humans++;
+      else machines++;
+    }
+    BattleRoom.liveRegistry.updateRoomCounts(this.roomId, humans, machines);
   }
 
   /**
@@ -412,10 +511,21 @@ export class BattleRoom extends Room<{ state: BattleState }> {
   private onMatchEnded(): void {
     this.matchEnded = true;
     this.lock();
+    BattleRoom.liveRegistry?.closeRoom(this.roomId);
     const winner = this.sim.winner;
     const sectorId = this.state.mapId;
     this.state.frontierResult = "not_counted";
-    if (winner && isSectorId(sectorId) && this.pilotReady && this.seatBySession.size > 0) {
+    const policy = BattleRoom.frontierPolicy;
+    const meetsDuration = this.simTimeMs >= policy.minDurationMs;
+    const meetsInput = !policy.requireHumanInput || this.humanInputObserved;
+    if (
+      winner &&
+      isSectorId(sectorId) &&
+      this.pilotReady &&
+      this.seatBySession.size > 0 &&
+      meetsDuration &&
+      meetsInput
+    ) {
       try {
         if (!BattleRoom.frontierStore) throw new Error("Frontier store unavailable");
         BattleRoom.frontierStore.recordVictory({

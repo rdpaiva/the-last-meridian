@@ -25,6 +25,7 @@ import {
   BATTLE_ROOM,
   PROTOCOL_VERSION,
   FACTION_FULL,
+  RATE_LIMITED,
   MSG,
   NEUTRAL_INPUT,
   GameConfig,
@@ -32,8 +33,9 @@ import {
   type InputMessage,
   type EventsMessage,
 } from "../../shared/src/index";
-import { BattleRoom } from "../../server/src/rooms/BattleRoom";
+import { BattleRoom, DEFAULT_FRONTIER_POLICY } from "../../server/src/rooms/BattleRoom";
 import { FrontierStore } from "../../server/src/frontier/FrontierStore";
+import { ConnectionGuard } from "../../server/src/security/ConnectionGuard";
 
 /** Expected total fleet size = both factions' configured fleet counts. */
 const fleetCount = (f: "humans" | "machines"): number =>
@@ -73,17 +75,34 @@ async function waitUntil(cond: () => boolean, capMs = 15_000): Promise<boolean> 
 let colyseus: ColyseusTestServer;
 let frontierStore: FrontierStore;
 
+const TEST_FRONTIER_POLICY = { minDurationMs: 0, requireHumanInput: false };
+
 beforeAll(async () => {
-  colyseus = await boot(createGameServer({
-    recordVictory: (result) => frontierStore.recordVictory(result),
-    snapshot: () => frontierStore.snapshot(),
-  }));
+  colyseus = await boot(
+    createGameServer(
+      {
+        recordVictory: (result) => frontierStore.recordVictory(result),
+        snapshot: () => frontierStore.snapshot(),
+      },
+      {
+        // High test ceilings so multi-client loopback tests (e.g. faction-full
+        // seating all 7 humans from 127.0.0.1) stay fast; dedicated tests below
+        // exercise the strict production policy and rate limits explicitly.
+        guard: { maxJoinsPerWindow: 200, maxConcurrentPerIp: 32, maxFrontierRequestsPerWindow: 200 },
+        frontierPolicy: TEST_FRONTIER_POLICY,
+        featuredSector: "theCrossfire",
+      },
+    ),
+  );
 });
 
 afterAll(async () => {
   await colyseus.shutdown();
   frontierStore?.close();
   BattleRoom.frontierStore = undefined;
+  BattleRoom.liveRegistry = undefined;
+  BattleRoom.connectionGuard = undefined;
+  BattleRoom.frontierPolicy = DEFAULT_FRONTIER_POLICY;
 });
 
 beforeEach(async () => {
@@ -91,6 +110,9 @@ beforeEach(async () => {
   frontierStore?.close();
   frontierStore = new FrontierStore(":memory:");
   BattleRoom.frontierStore = frontierStore;
+  BattleRoom.liveRegistry?.clear();
+  BattleRoom.connectionGuard?.reset();
+  BattleRoom.frontierPolicy = { ...TEST_FRONTIER_POLICY };
 });
 
 describe("BattleRoom integration", () => {
@@ -779,6 +801,79 @@ describe("BattleRoom integration", () => {
         joinOpts({ faction: "machines", shipType: "wraith" }),
       );
       expect(machinesClient.sessionId).toBeTruthy();
+    },
+    TEST_TIMEOUT,
+  );
+
+  it(
+    "reports live active pilot counts, featured sector, and recent victories on /frontier",
+    async () => {
+      const a = await colyseus.sdk.joinOrCreate(
+        BATTLE_ROOM,
+        joinOpts({ mapSelection: "theEye", faction: "humans" }),
+      );
+      const b = await colyseus.sdk.joinOrCreate(
+        BATTLE_ROOM,
+        joinOpts({ mapSelection: "theEye", faction: "machines", shipType: "wraith" }),
+      );
+      const liveRes = await colyseus.http.get("/frontier");
+      expect(liveRes.data.featuredSector).toBe("theCrossfire");
+      const eye = liveRes.data.sectors.find((s: { id: string }) => s.id === "theEye");
+      expect(eye.activeHumans).toBe(1);
+      expect(eye.activeMachines).toBe(1);
+
+      await Promise.all([a.leave(), b.leave()]);
+      expect(
+        await waitUntil(() => {
+          const counts = BattleRoom.liveRegistry?.countsBySector().theEye;
+          return (counts?.humans ?? 0) === 0 && (counts?.machines ?? 0) === 0;
+        }),
+      ).toBe(true);
+      const after = await colyseus.http.get("/frontier");
+      const eyeAfter = after.data.sectors.find((x: { id: string }) => x.id === "theEye");
+      expect(eyeAfter.activeHumans).toBe(0);
+      expect(eyeAfter.activeMachines).toBe(0);
+    },
+    TEST_TIMEOUT,
+  );
+
+  it(
+    "refuses to count instant or AFK matches when production frontier scoring policy is active",
+    async () => {
+      BattleRoom.frontierPolicy = { minDurationMs: 30_000, requireHumanInput: true };
+      const room = await colyseus.createRoom(BATTLE_ROOM, joinOpts({ mapSelection: "theEye" }));
+      const client = await colyseus.connectTo(room, joinOpts());
+      client.send(MSG.ready, {});
+      expect(await waitUntil(() => (room as unknown as { pilotReady: boolean }).pilotReady)).toBe(true);
+      const inner = room as unknown as { sim: { motherships: { machines: { takeDamage(n: number): void } } } };
+      inner.sim.motherships.machines.takeDamage(1e9);
+      expect(await waitUntil(() => room.state.phase === "ended")).toBe(true);
+      expect(room.state.frontierResult).toBe("not_counted");
+      expect(frontierStore.snapshot().sectors.every((s) => s.humans + s.machines === 0)).toBe(true);
+      await client.leave();
+    },
+    TEST_TIMEOUT,
+  );
+
+  it(
+    "rejects joins over the per-IP connection cap with typed RATE_LIMITED",
+    async () => {
+      const prevGuard = BattleRoom.connectionGuard;
+      BattleRoom.connectionGuard = new ConnectionGuard({ maxConcurrentPerIp: 1, maxJoinsPerWindow: 10 });
+      try {
+        const room = await colyseus.createRoom(BATTLE_ROOM, joinOpts());
+        const first = await colyseus.connectTo(room, joinOpts({ pilotName: "First" }));
+        let code: number | undefined;
+        try {
+          await colyseus.connectTo(room, joinOpts({ pilotName: "Second" }));
+        } catch (err) {
+          code = (err as { code?: number }).code;
+        }
+        expect(code).toBe(RATE_LIMITED);
+        await first.leave();
+      } finally {
+        BattleRoom.connectionGuard = prevGuard;
+      }
     },
     TEST_TIMEOUT,
   );

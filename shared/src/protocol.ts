@@ -9,8 +9,8 @@ import type { InputState } from "./types";
  * message protocol or to GameConfig (balance lives in shared, so a tweak is a
  * both-sides deploy) — see docs/MULTIPLAYER.md → Decisions (protocol version).
  */
-// v36 restores the pre-film ship designs and their matching collision/weapon/launch geometry.
-export const PROTOCOL_VERSION = 36;
+// v37 adds RATE_LIMITED anti-spam join rejections alongside live frontier status.
+export const PROTOCOL_VERSION = 37;
 
 /** Room name registered on the server + asked for by the client. */
 export const BATTLE_ROOM = "battle";
@@ -23,6 +23,10 @@ export const PROTOCOL_MISMATCH = 4001;
  *  client renders it as "faction full" — on an invite it means "switch sides
  *  to join your friend"; on a quick match the client starts a fresh room. */
 export const FACTION_FULL = 4002;
+
+/** Colyseus error code the server throws when an IP exceeds the join rate limit
+ *  or concurrent-connection cap. */
+export const RATE_LIMITED = 4003;
 
 /** Options the client passes to joinOrCreate (the loadout becomes the payload). */
 export interface JoinOptions {

@@ -10,6 +10,25 @@ import { GameConfig, type Faction } from "@space-duel/shared";
 export type PlateKind = "human" | "ai";
 
 /**
+ * Compute per-kind nameplate opacity for the current camera zoom.
+ * AI callsigns fade out past `zoomFadeStart → zoomFadeEnd` (1.7 → 2.3) so a
+ * dozen bots don't clutter a pulled-back screen; human pilot names stay
+ * legible through normal combat `camera.maxZoom` (2.5) and only fade out on
+ * ultra-wide cinematic/overview shots (e.g. `introZoom: 6.0`).
+ */
+export function nameplateAlpha(zoom: number, kind: PlateKind): number {
+  const cfg = GameConfig.nameplates;
+  if (kind === "human") {
+    const fadeStart = GameConfig.camera.maxZoom + 0.3;
+    const fadeEnd = GameConfig.camera.maxZoom + 1.0;
+    const t = (zoom - fadeStart) / (fadeEnd - fadeStart);
+    return cfg.maxAlpha * Math.min(1, Math.max(0, 1 - t));
+  }
+  const t = (zoom - cfg.zoomFadeStart) / (cfg.zoomFadeEnd - cfg.zoomFadeStart);
+  return cfg.maxAlpha * Math.min(1, Math.max(0, 1 - t));
+}
+
+/**
  * Ship nameplates: plain-DOM callsign labels (no framework, like the HUD)
  * projected under the ships each frame. The CALLER decides which ships get
  * a plate each frame (friendlies always, enemies only while lock-targeted,
@@ -32,8 +51,9 @@ export class Nameplates {
   /** Scratch (no per-frame allocation). */
   private readonly world = new Vector3();
   private readonly screen = new Vector3();
-  /** This frame's zoom fade — 0 hides everything, so show() can early-out. */
-  private frameAlpha = 0;
+  /** Per-kind zoom fade for the current frame — 0 hides that kind cleanly. */
+  private aiAlpha = 0;
+  private humanAlpha = 0;
 
   constructor(
     private readonly scene: Scene,
@@ -45,13 +65,10 @@ export class Nameplates {
     hudRoot.appendChild(this.host);
   }
 
-  /** Start a frame: derive the global fade from the camera zoom (pulled back
-   *  past zoomFadeEnd the text is clutter, so it goes away entirely). */
+  /** Start a frame: derive AI and human zoom fades from the live camera zoom. */
   begin(zoom: number): void {
-    const cfg = GameConfig.nameplates;
-    const t = (zoom - cfg.zoomFadeStart) / (cfg.zoomFadeEnd - cfg.zoomFadeStart);
-    this.frameAlpha = cfg.maxAlpha * Math.min(1, Math.max(0, 1 - t));
-    this.host.style.opacity = String(this.frameAlpha);
+    this.aiAlpha = nameplateAlpha(zoom, "ai");
+    this.humanAlpha = nameplateAlpha(zoom, "human");
     this.shownThisFrame.clear();
   }
 
@@ -61,7 +78,8 @@ export class Nameplates {
    * (human name vs AI callsign, friend-vs-foe tint is the caller's faction).
    */
   show(id: string, label: string, x: number, z: number, kind: PlateKind, faction: Faction): void {
-    if (this.frameAlpha <= 0.01) return; // zoomed out — nothing to place
+    const alpha = kind === "human" ? this.humanAlpha : this.aiAlpha;
+    if (alpha <= 0.01) return; // zoomed out — nothing to place
     this.world.set(x, 0, z);
     const engine = this.scene.getEngine();
     const rw = engine.getRenderWidth();
@@ -88,6 +106,8 @@ export class Nameplates {
     const cls = `nameplate ${kind} ${faction}`;
     if (el.className !== cls) el.className = cls;
     if (el.textContent !== label) el.textContent = label;
+    const opacity = alpha.toFixed(3);
+    if (el.style.opacity !== opacity) el.style.opacity = opacity;
     el.style.transform = `translate(-50%, 0) translate(${sx.toFixed(1)}px, ${
       (sy + GameConfig.nameplates.offsetPx).toFixed(1)}px)`;
     el.style.display = "block";

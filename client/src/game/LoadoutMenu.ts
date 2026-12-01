@@ -31,7 +31,13 @@ import type { ShipPreview } from "./ShipPreview";
 import { isGraphicsQuality, loadGraphicsQuality, saveGraphicsQuality } from "./GraphicsQuality";
 import { inviteRoomId } from "../net/NetClient";
 import { overrideCount } from "./ConfigOverrides";
-import { FRONTIER_SECTORS, isSectorId, type FrontierSnapshot } from "@space-duel/shared";
+import {
+  FRONTIER_SECTORS,
+  isSectorId,
+  pickRecommendedSector,
+  type FrontierSnapshot,
+  type SectorId,
+} from "@space-duel/shared";
 import { fetchFrontier, renderFrontier } from "./FrontierMap";
 
 /** How a launch leaves the splash: offline solo, or a server match. */
@@ -40,10 +46,6 @@ export type LaunchMode = "solo" | "online";
 /** Splash-owned transitions the loadout hands off to — main.ts supplies
  *  them (it owns the splash state machine). */
 export interface LoadoutActions {
-  /** The MODE → HANGAR gate: called when step 1 advances. Returns true when
-   *  main.ts intercepts with the first-run story crawl — the menu holds, and
-   *  enterHangar() completes the advance after the intro. */
-  firstRunIntro(): boolean;
   replayIntro(): void;
   openSettings(): void;
   /** Open the map editor (MapEditor.ts — arena authoring, admin tooling). */
@@ -332,6 +334,10 @@ export class LoadoutMenu {
   private frontierRequested = false;
   private frontierLoading = false;
   private frontierFailed = false;
+  /** True once the player explicitly picks a sector on Step 3, so background
+   *  refreshes don't yank their selection away. */
+  private frontierManualPick = false;
+  private frontierPollTimer: number | null = null;
 
   constructor(
     private readonly root: HTMLElement,
@@ -366,6 +372,7 @@ export class LoadoutMenu {
    * the game launches — after this the arrow keys belong to the ship.
    */
   commit(): PlayerLoadout {
+    this.stopFrontierPolling();
     if (!this.detached) {
       this.detached = true;
       window.removeEventListener("keydown", this.onKeyDown);
@@ -384,6 +391,7 @@ export class LoadoutMenu {
     if (this.detached) {
       this.detached = false;
       window.addEventListener("keydown", this.onKeyDown);
+      this.syncFrontierPolling();
     }
     this.render();
   }
@@ -492,6 +500,7 @@ export class LoadoutMenu {
             ? FRONTIER_SECTORS.map((s) => s.id) : MAP_OPTIONS;
           const idx = (options.indexOf(this.mapSelection) + dir + options.length) % options.length;
           this.mapSelection = options[idx];
+          if (this.mode === "online") this.frontierManualPick = true;
         }
         e.preventDefault();
         this.saveAndRender();
@@ -511,28 +520,27 @@ export class LoadoutMenu {
   /** Move to a loadout step, landing the cursor on its first row. */
   private goStep(next: Step): void {
     this.step = next;
-    if (next === 3 && !this.frontierLoading) this.frontierRequested = false;
+    if (next === 3) {
+      this.frontierManualPick = false;
+      if (!this.frontierLoading) this.frontierRequested = false;
+      this.syncFrontierPolling();
+    } else {
+      this.stopFrontierPolling();
+    }
     this.activeRow = this.rows()[0] ?? "map";
     this.render();
   }
 
-  /** Advance one step — the MODE → HANGAR edge first offers main.ts the
-   *  first-run intro gate (which resumes via enterHangar()). */
+  /** Advance one step. The story primer is optional (accessible from Step 1
+   *  and the footer rail) so first-time pilots get straight to the hangar. */
   private advance(): void {
-    if (this.step === 1 && this.actions.firstRunIntro()) return;
     this.goStep((this.step + 1) as Step);
   }
 
-  /** Complete a gated MODE → HANGAR advance — main.ts calls this when the
-   *  first-run intro crawl ends or is skipped. */
-  enterHangar(): void {
-    this.goStep(2);
-  }
-
-  /** Whether step 1 offers the one-press CONTINUE relaunch: a returning
-   *  player — intro seen, a valid saved loadout to fly. */
+  /** Whether step 1 offers the one-press CONTINUE relaunch: any returning
+   *  pilot with a saved loadout. */
   private canContinue(): boolean {
-    return hasSeenIntro() && hasSavedLoadout();
+    return hasSavedLoadout();
   }
 
   /** Returning multiplayer pilots see the current frontier before deployment. */
@@ -701,7 +709,7 @@ export class LoadoutMenu {
         <div class="lo-utils">
           <button class="lo-util" id="loadout-controls">Controls</button>
           <button class="lo-util" id="loadout-manual">Field Manual</button>
-          <button class="lo-util" id="loadout-replay">Replay Intro</button>
+          <button class="lo-util" id="loadout-replay">${hasSeenIntro() ? "Replay Primer" : "Watch Primer"}</button>
           <a class="lo-util" href="/privacy.html" target="_blank" rel="noopener">Privacy</a>
           <label class="lo-graphics">Graphics
             <select id="loadout-graphics" aria-label="Graphics quality" title="Rendering resolution · applies on the next launch">
@@ -747,6 +755,13 @@ export class LoadoutMenu {
           <span>Five guided exercises: flight, guns, missile lock, carrier service, and the Meridian Drive.</span>
         </div>
         <button id="loadout-flight-school">${hasCompletedFlightSchool() ? "REFLY COURSE" : "BEGIN TRAINING"}</button>
+      </div>
+      <div class="primer-entry">
+        <div class="primer-entry-copy">
+          <strong>STORY PRIMER</strong>
+          <span>Optional 2-minute lore briefing on the Commonwealth, the Novari, and the Last Meridian.</span>
+        </div>
+        <button type="button" id="loadout-primer">${hasSeenIntro() ? "REPLAY PRIMER" : "WATCH PRIMER"}</button>
       </div>
       <div class="callsign-block">
         <label class="callsign-label" for="pilot-name">Callsign</label>
@@ -843,19 +858,50 @@ export class LoadoutMenu {
       ${roleRow}`;
   }
 
-  private async loadFrontier(): Promise<void> {
+  private async loadFrontier(silent = false): Promise<void> {
     if (this.frontierLoading) return;
     this.frontierRequested = true;
     this.frontierLoading = true;
-    this.frontierFailed = false;
+    if (!silent) this.frontierFailed = false;
     try {
       this.frontierSnapshot = await fetchFrontier();
+      this.frontierFailed = false;
+      if (!this.frontierManualPick && this.mode === "online" && inviteRoomId() === null) {
+        const fallback: SectorId = isSectorId(this.mapSelection)
+          ? this.mapSelection
+          : "asteroidBelt";
+        const recommended = pickRecommendedSector(this.frontierSnapshot, fallback);
+        if (recommended !== this.mapSelection) {
+          this.mapSelection = recommended;
+          saveMapSelection(recommended);
+        }
+      }
     } catch {
-      this.frontierFailed = true;
-      this.frontierSnapshot = null;
+      if (!silent) {
+        this.frontierFailed = true;
+        this.frontierSnapshot = null;
+      }
     } finally {
       this.frontierLoading = false;
       if (!this.detached && this.step === 3) this.render();
+    }
+  }
+
+  private syncFrontierPolling(): void {
+    this.stopFrontierPolling();
+    if (this.step === 3 && this.mode === "online" && inviteRoomId() === null && !this.detached) {
+      this.frontierPollTimer = window.setInterval(() => {
+        if (!this.detached && this.step === 3 && this.mode === "online") {
+          void this.loadFrontier(true);
+        }
+      }, 15_000);
+    }
+  }
+
+  private stopFrontierPolling(): void {
+    if (this.frontierPollTimer !== null) {
+      window.clearInterval(this.frontierPollTimer);
+      this.frontierPollTimer = null;
     }
   }
 
@@ -864,6 +910,12 @@ export class LoadoutMenu {
     this.root.querySelector("#frontier-refresh")?.addEventListener("click", () => {
       void this.loadFrontier();
       this.render();
+    });
+    this.root.querySelector<HTMLButtonElement>("#frontier-join-active")?.addEventListener("click", (e) => {
+      const target = (e.currentTarget as HTMLButtonElement).dataset.sector;
+      if (isSectorId(target)) this.mapSelection = target;
+      this.saveAll();
+      this.onPlay("online");
     });
     this.root.querySelector("#frontier-deploy")?.addEventListener("click", () => {
       this.saveAll();
@@ -908,6 +960,7 @@ export class LoadoutMenu {
       el.addEventListener("click", () => {
         this.activeRow = "map";
         this.mapSelection = el.dataset.map as MapId;
+        if (el.classList.contains("frontier-sector")) this.frontierManualPick = true;
         this.saveAndRender();
       });
     }
@@ -951,6 +1004,9 @@ export class LoadoutMenu {
       });
     this.root
       .querySelector<HTMLButtonElement>("#loadout-replay")
+      ?.addEventListener("click", () => this.actions.replayIntro());
+    this.root
+      .querySelector<HTMLButtonElement>("#loadout-primer")
       ?.addEventListener("click", () => this.actions.replayIntro());
     this.root
       .querySelector<HTMLButtonElement>("#loadout-settings")

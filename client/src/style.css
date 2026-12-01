@@ -1044,6 +1044,57 @@ video.faction-portrait-video {
   box-shadow: 0 0 16px rgba(116, 199, 236, 0.18);
 }
 
+.primer-entry {
+  width: min(760px, 92%);
+  margin: 0 auto;
+  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  border: 1px solid rgba(229, 174, 105, 0.3);
+  border-radius: 7px;
+  background: linear-gradient(90deg, rgba(66, 48, 24, 0.24), rgba(11, 13, 22, 0.74));
+}
+
+.primer-entry-copy {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 14px;
+}
+
+.primer-entry-copy strong {
+  color: #f4e2c2;
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  white-space: nowrap;
+}
+
+.primer-entry-copy span {
+  color: #8a96b8;
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
+#loadout-primer {
+  flex: 0 0 auto;
+  padding: 8px 14px;
+  border: 1px solid rgba(229, 174, 105, 0.58);
+  border-radius: 4px;
+  background: rgba(229, 174, 105, 0.12);
+  color: #f3d7a5;
+  font: 700 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0.15em;
+  cursor: pointer;
+}
+
+#loadout-primer:hover {
+  background: rgba(229, 174, 105, 0.22);
+  box-shadow: 0 0 16px rgba(229, 174, 105, 0.16);
+}
+
 /* ── Step 2: the hangar grid — roster column beside the live preview ── */
 
 .hangar-grid {
@@ -1943,12 +1994,14 @@ body {
 }
 
 @media (max-width: 700px) {
-  .flight-school-entry {
+  .flight-school-entry,
+  .primer-entry {
     flex-direction: column;
     text-align: center;
   }
 
-  .flight-school-entry-copy {
+  .flight-school-entry-copy,
+  .primer-entry-copy {
     display: flex;
     flex-direction: column;
     align-items: center;

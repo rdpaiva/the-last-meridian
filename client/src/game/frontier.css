@@ -1,11 +1,24 @@
 .frontier { --frontier-human: #e5ae69; --frontier-novari: #90c8ee; width: 100%; color: #e9edf5; }
 .frontier .humans { color: var(--frontier-human); }
 .frontier .machines { color: var(--frontier-novari); }
-.frontier-heading { display: flex; justify-content: space-between; align-items: end; gap: 16px; margin: 0 0 16px; }
+.frontier-heading { display: flex; justify-content: space-between; align-items: end; gap: 16px; margin: 0 0 14px; }
 .frontier-eyebrow { color: #a4b0c3; font-size: 10px; font-weight: 600; letter-spacing: .18em; }
 .frontier h2 { font-size: clamp(22px, 2.6vw, 32px); font-weight: 500; letter-spacing: -.025em; margin: 6px 0 0; }
 .frontier-live { display: flex; align-items: center; gap: 12px; font-size: 11px; color: #a4b0c3; }
 .frontier-live button { background: transparent; border: 1px solid #46516a; color: #dce5f3; padding: 7px 12px; border-radius: 4px; cursor: pointer; }
+.frontier-spotlight { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 11px 15px; margin: 0 0 12px; border-radius: 7px; border: 1px solid #3c4b66; background: linear-gradient(90deg, rgba(24, 34, 56, 0.85), rgba(10, 14, 26, 0.9)); }
+.frontier-spotlight.active { border-color: #7ee3a2aa; background: linear-gradient(90deg, rgba(24, 68, 52, 0.45), rgba(10, 16, 28, 0.92)); box-shadow: 0 0 24px rgba(110, 231, 160, 0.12); }
+.frontier-spotlight.frontline { border-color: #e5ae6966; background: linear-gradient(90deg, rgba(66, 48, 24, 0.36), rgba(10, 14, 26, 0.9)); }
+.frontier-spotlight-copy { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 12px; min-width: 0; }
+.frontier-spotlight-kicker { width: 100%; display: inline-flex; align-items: center; gap: 7px; font-size: 9px; font-weight: 700; letter-spacing: .18em; color: #dfc18a; }
+.frontier-spotlight.active .frontier-spotlight-kicker { color: #8af0b0; }
+.frontier-spotlight-copy strong { color: #f4f7fc; font-size: 15px; font-weight: 600; }
+.frontier-spotlight-copy > span:last-child { color: #b4c0d4; font-size: 11px; }
+#frontier-join-active { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 4px; font: inherit; font-size: 11px; font-weight: 700; letter-spacing: .06em; cursor: pointer; border: 1px solid #f7dda9; background: #dfc18a; color: #13151c; }
+.frontier-spotlight.active #frontier-join-active { border-color: #a8f5c4; background: #7ee3a2; color: #0b1912; }
+#frontier-join-active:hover { filter: brightness(1.08); }
+.frontier-pulse-dot { width: 7px; height: 7px; border-radius: 50%; background: #7ee3a2; box-shadow: 0 0 0 3px rgba(126, 227, 162, 0.28); display: inline-block; animation: frontierPulse 1.8s ease-in-out infinite; }
+@keyframes frontierPulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .55; transform: scale(1.22); } }
 .frontier-chart { position: relative; aspect-ratio: 1832 / 859; border: 1px solid #46516a; border-radius: 8px; overflow: hidden; isolation: isolate; background: #080b14; }
 .frontier-background { position: absolute; width: 100%; height: 100%; object-fit: cover; z-index: -3; }
 .frontier-chart-shade { position: absolute; inset: 0; background: linear-gradient(0deg, #030712d9, transparent 25%, #04070c18 75%, #04070c66); z-index: -2; }
@@ -18,18 +31,26 @@
 .frontier button:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
 .frontier-beacon { width: 9px; height: 9px; flex: 0 0 9px; border: 1px solid currentColor; border-radius: 50%; box-shadow: 0 0 0 4px #c6d5ef13; }
 .frontier-sector.selected .frontier-beacon { background: currentColor; box-shadow: 0 0 12px currentColor; }
+.frontier-sector.live { border-color: #7ee3a299; box-shadow: 0 0 0 1px #7ee3a233, 0 4px 20px #000a; }
+.frontier-sector.live .frontier-beacon { background: #7ee3a2; border-color: #7ee3a2; box-shadow: 0 0 10px #7ee3a2, 0 0 0 4px rgba(126, 227, 162, 0.22); animation: frontierPulse 1.8s ease-in-out infinite; }
+.frontier-sector.featured:not(.live):not(.selected) { border-color: #e5ae6988; }
 .frontier-node-label { display: flex; flex-direction: column; gap: 3px; }
-.frontier-designation { font-size: 8px; letter-spacing: .15em; color: #9caac1; }
+.frontier-designation { display: flex; align-items: center; gap: 6px; font-size: 8px; letter-spacing: .15em; color: #9caac1; }
+.frontier-node-live { padding: 1px 5px; border-radius: 3px; background: rgba(126, 227, 162, 0.2); border: 1px solid rgba(126, 227, 162, 0.55); color: #9af4bc; font-weight: 700; letter-spacing: .1em; }
+.frontier-node-tag { padding: 1px 5px; border-radius: 3px; background: rgba(229, 174, 105, 0.16); border: 1px solid rgba(229, 174, 105, 0.45); color: #f0c98e; font-weight: 700; letter-spacing: .1em; }
 .frontier-node-label strong { color: #f2f3f8; font-size: clamp(10px, 1.1vw, 14px); white-space: nowrap; font-weight: 600; }
 .frontier-node-score { font-size: 11px; font-variant-numeric: tabular-nums; }
 .frontier-node-score span { opacity: .45; padding: 0 4px; }
 .frontier-legend { position: absolute; bottom: 4%; left: 3%; right: 3%; display: flex; gap: 18px; color: #a4b0c3; font-size: 10px; }
+.frontier-legend-live { color: #8af0b0; }
 .frontier-legend span:last-child { margin-left: auto; }
 .frontier-briefing { display: grid; grid-template-columns: 180px minmax(0, 1fr) 280px; align-items: center; gap: 22px; margin-top: 14px; border: 1px solid #343f54; border-radius: 8px; padding: 16px; background: #0a101ddd; }
 .frontier-briefing > img { width: 100%; height: 114px; object-fit: cover; border-radius: 4px; }
 .frontier h3 { margin: 5px 0 6px; font-size: 22px; font-weight: 500; }
 .frontier-brief-copy p { margin: 0; color: #b3bfd1; font-size: 12px; line-height: 1.5; }
-.frontier-brief-copy .frontier-standing { margin-top: 8px; font-size: 11px; }
+.frontier-brief-copy .frontier-sector-live { margin-top: 7px; font-size: 11px; color: #9caac1; display: flex; align-items: center; gap: 7px; }
+.frontier-brief-copy .frontier-sector-live.live { color: #9af4bc; font-weight: 600; }
+.frontier-brief-copy .frontier-standing { margin-top: 5px; font-size: 11px; }
 .frontier-counts { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: center; }
 .frontier-counts div { display: flex; flex-direction: column; gap: 3px; }
 .frontier-counts div > span, .frontier-versus { font-size: 8px; letter-spacing: .1em; }
@@ -40,8 +61,20 @@
 .frontier-balance.empty { opacity: .25; }
 #frontier-deploy { width: 100%; display: flex; justify-content: space-between; gap: 8px; padding: 11px 14px; background: #dfc18a; color: #13151c; font: inherit; font-size: 12px; font-weight: 700; border: 1px solid #f7dda9; border-radius: 4px; cursor: pointer; }
 #frontier-deploy:hover { background: #f2d9aa; }
-.frontier-footnote { margin: 12px 0 0; color: #a1adc1; font-size: 11px; line-height: 1.5; }
+.frontier-recent { display: flex; align-items: center; gap: 14px; margin-top: 10px; padding: 10px 14px; border: 1px solid #283247; border-radius: 6px; background: #080d18c2; font-size: 11px; }
+.frontier-recent-label { flex: 0 0 auto; font-size: 9px; font-weight: 700; letter-spacing: .16em; color: #8896ad; }
+.frontier-recent-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; color: #c8d2e2; }
+.frontier-recent-list li { display: inline-flex; align-items: center; gap: 5px; }
+.frontier-recent-list strong { font-weight: 600; color: #eef2fa; }
+.frontier-recent-dot { width: 6px; height: 6px; border-radius: 50%; flex: 0 0 6px; }
+.frontier-recent-dot.humans { background: var(--frontier-human); }
+.frontier-recent-dot.machines { background: var(--frontier-novari); }
+.frontier-recent-age { color: #7e8da6; font-size: 10px; }
+.frontier-recent-empty { color: #8c9ab2; }
+.frontier-footnote { margin: 10px 0 0; color: #a1adc1; font-size: 11px; line-height: 1.5; }
 @media (max-width: 850px) {
+  .frontier-spotlight { flex-direction: column; align-items: stretch; }
+  .frontier-recent { flex-direction: column; align-items: flex-start; gap: 6px; }
   .frontier-briefing { grid-template-columns: 120px minmax(0, 1fr); gap: 14px; }
   .frontier-tally { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 20px; align-items: center; }
   .frontier-balance { display: none; }
