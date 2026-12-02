@@ -9,6 +9,22 @@
    data-state rule below — no JS show/hide beyond setting the attribute. */
 
 #splash {
+  --ui-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", Roboto, Helvetica, Arial, sans-serif;
+  --ui-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --faction-humans: #7fb2ff;
+  --faction-humans-rgb: 127, 178, 255;
+  --faction-machines: #f38ba8;
+  --faction-machines-rgb: 243, 139, 168;
+  --accent-gold: #e8c987;
+  --accent-gold-rgb: 232, 201, 135;
+  --accent-live: #7ee3a2;
+  --surface-panel: rgba(9, 13, 24, 0.7);
+  --surface-elevated: rgba(14, 20, 36, 0.92);
+  --border-subtle: rgba(164, 186, 232, 0.16);
+  --border-hover: rgba(164, 186, 232, 0.42);
+  --text-primary: #eef2ff;
+  --text-secondary: #a2b0ce;
+  --text-muted: #6f7e9e;
   position: fixed;
   inset: 0;
   z-index: 100;
@@ -33,20 +49,17 @@
   overflow-x: hidden;
 }
 
-/* The loadout screens trade black for the nebula backdrop (main.ts sets
-   --splash-bg with the BASE_URL-resolved image); the gradient scrim keeps
-   the cards legible over the bright meridian horizon. */
+/* Nebula backdrop with radial vignette — open and atmospheric on Home,
+   slightly deeper contrast on Hangar and Mission steps. */
 #splash[data-state="factionSelect"] {
   background-image:
-    linear-gradient(rgba(3, 4, 10, 0.62), rgba(3, 4, 10, 0.78)),
+    radial-gradient(ellipse at 50% 34%, rgba(6, 10, 22, 0.24) 0%, rgba(3, 5, 12, 0.78) 100%),
+    linear-gradient(180deg, rgba(4, 6, 14, 0.46) 0%, rgba(3, 5, 12, 0.72) 100%),
     var(--splash-bg, none);
   background-size: cover;
   background-position: center;
 }
 
-/* Full-bleed frame: the panel stops being a centered column — #loadout
-   renders its own header/footer rails and the stage between them scrolls,
-   so nothing can overlap on short screens. */
 #splash[data-state="factionSelect"] #splash-panel {
   display: flex;
   flex: 1 1 auto;
@@ -54,7 +67,7 @@
   min-width: 0;
   border-left: none;
   padding: 0;
-  overflow: hidden; /* the stage scrolls, not the panel */
+  overflow: hidden;
   background: none;
 }
 
@@ -144,276 +157,554 @@
   display: flex;
 }
 
-/* ── Loadout select (mode → hangar → mission) ── */
-/* The frame that makes overlap impossible: a 3-row grid of header rail /
-   stage / footer rail. The rails are always visible; the stage scrolls when
-   a short viewport can't fit a step's cards (their heights also scale with
-   vh via clamp(), so scrolling is the last resort, not the norm). */
+/* ── Loadout select (home → hangar → mission/frontier) ──────────────────── */
+/* Lean 3-row grid: compact top rail / breathing stage / single-row footer.
+   Defaults to crisp sans-serif for titles and readable descriptions; mono is
+   reserved deliberately for telemetry, callsigns, stat labels, and hints. */
 
 #loadout {
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
   display: grid;
-  /* (optional dev banner) / header rail / stage / (optional rookie callout) /
-     footer rail — the optional rows collapse to nothing when LoadoutMenu
-     omits them. */
-  grid-template-rows: auto auto 1fr auto auto;
+  grid-template-rows: auto 1fr auto;
+  font-family: var(--ui-sans);
+  color: var(--text-primary);
 }
 
-/* ── Dev banner ── */
-/* A quiet strip above the header rail flagging the game as in-development
-   and pointing at the YouTube channel. LoadoutMenu.devBanner(). */
-.lo-dev-banner {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 7px 26px;
-  background: rgba(10, 14, 26, 0.6);
-  border-bottom: 1px solid rgba(120, 140, 200, 0.14);
-  color: #9aa5c7;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-align: center;
-  white-space: nowrap;
+#loadout[data-step="2"],
+#loadout[data-step="3"] {
+  background: rgba(3, 6, 14, 0.24);
 }
 
-.lo-dev-banner a {
-  color: #b9c2e6;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.lo-dev-banner a:hover {
-  color: #eef2ff;
-}
-
-/* ── The rails ── */
+/* ── Top & Bottom Rails ── */
 
 .lo-rail {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 13px 26px;
+  padding: 10px 28px;
+  position: relative;
+  z-index: 4;
 }
 
 .lo-rail-top {
-  border-bottom: 1px solid rgba(120, 140, 200, 0.12);
-  background: rgba(5, 7, 14, 0.4);
+  min-height: 52px;
+  box-sizing: border-box;
+  border-bottom: 1px solid rgba(164, 186, 232, 0.1);
+  background: rgba(5, 8, 16, 0.48);
+  backdrop-filter: blur(10px);
+}
+
+#loadout[data-step="1"] .lo-rail-top {
+  border-bottom-color: transparent;
+  background: linear-gradient(180deg, rgba(4, 7, 15, 0.52), rgba(4, 7, 15, 0));
+  backdrop-filter: none;
 }
 
 .lo-rail-bot {
-  border-top: 1px solid rgba(120, 140, 200, 0.12);
-  background: rgba(5, 7, 14, 0.4);
-  padding: 11px 26px;
+  min-height: 52px;
+  box-sizing: border-box;
+  border-top: 1px solid rgba(164, 186, 232, 0.1);
+  background: rgba(5, 8, 16, 0.56);
+  backdrop-filter: blur(10px);
+  padding: 9px 28px;
 }
 
-/* ── Rookie callout ── */
-/* The gold "review the Field Manual" strip above the footer rail — shown by
-   LoadoutMenu.rookieCallout() until the manual is opened once. Same gold
-   language as the PILOT chip / CONTINUE CTA (gold = "for you, pilot"). */
-.lo-rookie {
+.lo-rail-home {
+  min-height: 44px;
+  border-top-color: rgba(164, 186, 232, 0.08);
+  background: linear-gradient(0deg, rgba(4, 7, 15, 0.62), rgba(4, 7, 15, 0.18));
+}
+
+.lo-top-left,
+.lo-top-right,
+.lo-bot-left {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.lo-top-right {
+  justify-content: flex-end;
+}
+
+.lo-top-center {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 11px 26px;
-  border-top: 1px solid rgba(249, 226, 175, 0.22);
-  background: rgba(38, 30, 10, 0.45);
-  color: #f9e2af;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  white-space: nowrap;
-  flex-wrap: wrap;
 }
 
-.lo-rookie-star {
-  color: #f9e2af;
-  text-shadow: 0 0 8px rgba(249, 226, 175, 0.6);
-}
-
-.lo-rookie-link {
-  padding: 4px 10px;
+.lo-brand-btn {
   background: none;
-  border: 1px solid rgba(249, 226, 175, 0.5);
-  border-radius: 4px;
-  color: #f9e2af;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  cursor: pointer;
-  transition: background 0.15s, box-shadow 0.15s;
-}
-
-.lo-rookie-link:hover {
-  background: rgba(249, 226, 175, 0.12);
-  box-shadow: 0 0 12px rgba(249, 226, 175, 0.25);
-}
-
-.lo-title {
+  border: none;
+  padding: 4px 0;
+  color: #e6ecff;
+  font-family: var(--ui-sans);
   font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.3em;
+  letter-spacing: 0.24em;
   text-transform: uppercase;
-  color: #eef2ff;
   white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s;
 }
 
+.lo-brand-btn:hover {
+  color: var(--accent-gold);
+}
+
+/* Clickable breadcrumb steps (Steps 2 & 3) */
 .lo-steps {
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 10px;
+}
+
+.lo-step-sep {
+  width: 18px;
+  height: 1px;
+  background: rgba(164, 186, 232, 0.2);
 }
 
 .lo-step-dot {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 7px;
-  font-size: 9px;
-  letter-spacing: 0.2em;
-  color: #5b6680;
+  gap: 6px;
+  background: none;
+  border: none;
+  padding: 4px 6px;
+  border-radius: 4px;
+  font-family: var(--ui-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  color: #657494;
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
 }
 
 .lo-step-dot::before {
   content: "";
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  border: 1px solid #5b6680;
+  border: 1px solid #657494;
+  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+
+.lo-step-dot:hover {
+  color: #c5d1ec;
+  background: rgba(164, 186, 232, 0.08);
+}
+
+.lo-step-dot.done {
+  color: #93a3c4;
 }
 
 .lo-step-dot.done::before {
-  background: #5b6680;
+  background: #93a3c4;
+  border-color: #93a3c4;
 }
 
 .lo-step-dot.now {
-  color: #89b4fa;
+  color: #eef2ff;
 }
 
 .lo-step-dot.now::before {
-  background: #89b4fa;
-  border-color: #89b4fa;
-  box-shadow: 0 0 8px rgba(137, 180, 250, 0.7);
+  background: var(--faction-humans);
+  border-color: var(--faction-humans);
+  box-shadow: 0 0 8px rgba(var(--faction-humans-rgb), 0.75);
 }
 
-/* PILOT · CALLSIGN — the registered identity riding every screen. */
+/* Inline-editable Pilot Callsign Pill */
 .lo-pilot {
-  font-size: 10px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: #f9e2af;
-  border: 1px solid rgba(249, 226, 175, 0.35);
-  border-radius: 3px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   padding: 5px 10px;
-  white-space: nowrap;
+  border-radius: 6px;
+  border: 1px solid rgba(var(--accent-gold-rgb), 0.28);
+  background: rgba(12, 16, 28, 0.68);
+  cursor: text;
+  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+}
+
+.lo-pilot:hover {
+  border-color: rgba(var(--accent-gold-rgb), 0.55);
+  background: rgba(18, 22, 36, 0.82);
+}
+
+.lo-pilot:focus-within {
+  border-color: var(--accent-gold);
+  background: rgba(16, 20, 34, 0.95);
+  box-shadow: 0 0 0 2px rgba(var(--accent-gold-rgb), 0.18);
 }
 
 .lo-pilot-label {
-  color: #5b6680;
+  font-family: var(--ui-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: #7c89a6;
+  user-select: none;
 }
 
-/* Footer thirds: utils left, CTAs centered, key hint right. */
+.lo-pilot-input {
+  width: 112px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--accent-gold);
+  font-family: var(--ui-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  outline: none;
+}
+
+.lo-pilot-input::placeholder {
+  color: rgba(var(--accent-gold-rgb), 0.42);
+  font-weight: 500;
+}
+
+/* Options Button + Floating Glass Popover */
+.lo-options-wrap {
+  position: relative;
+}
+
+.lo-options-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 11px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(12, 16, 28, 0.65);
+  color: #b7c4e0;
+  font-family: var(--ui-sans);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+
+.lo-options-btn:hover,
+.lo-options-btn.open {
+  border-color: var(--border-hover);
+  color: #fff;
+  background: rgba(20, 27, 46, 0.88);
+}
+
+.lo-opt-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--accent-gold);
+  color: #10141e;
+  font-family: var(--ui-mono);
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.lo-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 248px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(164, 186, 232, 0.24);
+  background: rgba(9, 13, 25, 0.96);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.68);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lo-pop-section {
+  padding: 4px 4px 6px;
+}
+
+.lo-pop-heading {
+  font-family: var(--ui-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #6d7c9c;
+  padding: 4px 6px 6px;
+}
+
+.lo-pop-section .lo-pop-heading {
+  padding: 0 2px 7px;
+}
+
+.lo-pop-segs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 3px;
+  border-radius: 6px;
+  background: rgba(5, 8, 16, 0.85);
+  border: 1px solid rgba(164, 186, 232, 0.12);
+}
+
+.lo-pop-seg {
+  padding: 5px 4px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: #8c9bb8;
+  font-family: var(--ui-sans);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.lo-pop-seg:hover {
+  color: #dce4f7;
+}
+
+.lo-pop-seg.active {
+  background: rgba(var(--faction-humans-rgb), 0.2);
+  color: #eaf2ff;
+  box-shadow: inset 0 0 0 1px rgba(var(--faction-humans-rgb), 0.45);
+}
+
+.lo-pop-sep {
+  height: 1px;
+  background: rgba(164, 186, 232, 0.1);
+  margin: 4px 0;
+}
+
+.lo-pop-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 8px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #dce4f7;
+  font-family: var(--ui-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s, color 0.14s;
+}
+
+.lo-pop-item:hover {
+  background: rgba(164, 186, 232, 0.12);
+  color: #fff;
+}
+
+.lo-pop-meta {
+  font-family: var(--ui-mono);
+  font-size: 10px;
+  color: #6e7d9d;
+}
+
+.lo-pop-pill {
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(var(--accent-gold-rgb), 0.18);
+  color: var(--accent-gold);
+  font-family: var(--ui-mono);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.lo-pop-links {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 2px;
+  font-size: 11px;
+}
+
+.lo-pop-links a {
+  color: #7d8cad;
+  text-decoration: none;
+  transition: color 0.14s;
+}
+
+.lo-pop-links a:hover {
+  color: #dce4f7;
+}
+
+/* Shared footer utilities (also used by #splash-rail on Intro Cinematic) */
 .lo-utils {
   flex: 1 1 0;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 18px;
-}
-
-.lo-graphics {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: #8a96b8;
-  font: 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-.lo-graphics select {
-  max-width: 116px;
-  background: #0c1220;
-  color: #c4ccde;
-  border: 1px solid #35415a;
-  border-radius: 3px;
-  padding: 4px;
-  font: inherit;
-}
-
-.lo-graphics select:focus-visible {
-  outline: 2px solid #e2b66e;
-  outline-offset: 2px;
+  gap: 16px;
 }
 
 .lo-hint-side {
   flex: 1 1 0;
   display: flex;
   justify-content: flex-end;
+  min-width: 0;
 }
 
 .lo-util {
   background: none;
   border: none;
   cursor: pointer;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--ui-mono);
   font-size: 10px;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #5b6680;
+  color: #7180a0;
   padding: 4px 0;
-  border-bottom: 1px solid transparent;
+  text-decoration: none;
   white-space: nowrap;
-  transition: color 0.15s, border-color 0.15s;
+  transition: color 0.15s;
 }
 
 .lo-util:hover {
-  color: #8a96b8;
-  border-bottom-color: rgba(120, 140, 200, 0.3);
+  color: #cad5ee;
+}
+
+.lo-dev-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #8493b2;
+  font-size: 11.5px;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.15s;
+}
+
+.lo-dev-link:hover {
+  color: #e4ecff;
+}
+
+.lo-dev-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-gold);
+  opacity: 0.8;
+}
+
+.lo-bot-dot {
+  color: #46526d;
+  font-size: 11px;
 }
 
 .lo-ctas {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 12px;
 }
 
-/* ── The stage (between the rails) ── */
+.lo-loadout-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(164, 186, 232, 0.18);
+  background: rgba(11, 16, 30, 0.72);
+  color: #b7c4e0;
+  font-family: var(--ui-sans);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+
+.lo-loadout-pill:hover {
+  border-color: rgba(164, 186, 232, 0.42);
+  color: #fff;
+  background: rgba(18, 25, 44, 0.88);
+}
+
+.lo-loadout-pill strong {
+  color: #f0f4ff;
+  font-weight: 600;
+}
+
+.lo-loadout-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+}
+
+.lo-loadout-pill.humans .lo-loadout-dot,
+.invite-loadout.humans .lo-loadout-dot {
+  background: var(--faction-humans);
+  box-shadow: 0 0 8px rgba(var(--faction-humans-rgb), 0.7);
+}
+
+.lo-loadout-pill.machines .lo-loadout-dot,
+.invite-loadout.machines .lo-loadout-dot {
+  background: var(--faction-machines);
+  box-shadow: 0 0 8px rgba(var(--faction-machines-rgb), 0.7);
+}
+
+.lo-pill-sep {
+  opacity: 0.4;
+}
+
+/* ── The Stage (between the rails) ── */
 
 .lo-stage {
   overflow-y: auto;
   overflow-x: hidden;
   min-height: 0;
-  padding: 20px 26px;
+  padding: 16px 28px;
   display: flex;
   flex-direction: column;
 }
 
-/* margin:auto centers the step vertically when there's spare height and
-   degrades to a normal scrolling block when there isn't (no centered-flex
-   overflow — the old page-2 bug). */
 .lo-stage-inner {
   width: 100%;
-  max-width: 940px;
+  max-width: 960px;
   margin: auto;
   display: flex;
   flex-direction: column;
-  gap: clamp(12px, 2.4vh, 22px);
+  gap: clamp(12px, 2vh, 20px);
 }
 
-.loadout-heading {
-  flex-shrink: 0;
+#loadout[data-step="1"] .lo-stage-inner {
+  max-width: 840px;
+  gap: clamp(18px, 3vh, 28px);
+}
+
+#loadout[data-step="3"] .lo-stage-inner {
+  max-width: 1240px;
+  gap: clamp(10px, 1.5vh, 14px);
+}
+
+.stage-kicker {
   text-align: center;
-  font-size: 15px;
+  font-family: var(--ui-mono);
+  font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 0.26em;
+  letter-spacing: 0.24em;
   text-transform: uppercase;
-  color: #cdd6f4;
+  color: #8f9ec0;
 }
 
 .loadout-row {
@@ -427,46 +718,343 @@
   scroll-margin-block: 10px;
   max-width: 300px;
   padding: 10px 14px;
-  border: 1px solid rgba(120, 140, 200, 0.25);
-  border-radius: 6px;
-  background: rgba(11, 13, 22, 0.5);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--surface-panel);
   cursor: pointer;
   user-select: none;
-  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+  transition: border-color 0.16s, box-shadow 0.16s, background 0.16s, transform 0.16s;
 }
 
 .loadout-card:hover {
-  border-color: rgba(137, 180, 250, 0.6);
+  border-color: var(--border-hover);
 }
 
-/* Selected ship cards glow in their faction's color. */
-.ship-card.humans.selected {
-  border-color: #89b4fa;
-  box-shadow: 0 0 14px rgba(137, 180, 250, 0.3);
-  background: rgba(137, 180, 250, 0.07);
+/* ── Step 1: Atmospheric Home Screen ── */
+
+.home-hero {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
 }
 
-.ship-card.machines.selected {
-  border-color: #f38ba8;
-  box-shadow: 0 0 14px rgba(243, 139, 168, 0.3);
-  background: rgba(243, 139, 168, 0.07);
+.home-rule {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 120px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(var(--accent-gold-rgb), 0.7), transparent);
+  margin-bottom: 4px;
 }
 
-/* ── Faction cards: big portrait tiles, the headline choice ── */
+.home-rule span {
+  width: 5px;
+  height: 5px;
+  transform: rotate(45deg);
+  background: var(--accent-gold);
+  box-shadow: 0 0 10px rgba(var(--accent-gold-rgb), 0.8);
+}
+
+.home-title {
+  margin: 0;
+  font-size: clamp(28px, 3.6vw, 44px);
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #f6f8ff;
+  text-shadow: 0 4px 28px rgba(0, 0, 0, 0.72), 0 0 40px rgba(var(--faction-humans-rgb), 0.18);
+  padding-left: 0.22em; /* optical center for wide letter-spacing */
+}
+
+.home-subtitle {
+  margin: 0;
+  font-size: clamp(13px, 1.3vw, 15px);
+  font-weight: 400;
+  letter-spacing: 0.03em;
+  color: #a6b4d2;
+}
+
+.mode-row {
+  gap: 18px;
+}
+
+.mode-card {
+  position: relative;
+  flex: 1 1 0;
+  max-width: 410px;
+  padding: clamp(20px, 3vh, 30px) 26px clamp(18px, 2.4vh, 24px);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(164, 186, 232, 0.18);
+  background: linear-gradient(180deg, rgba(13, 19, 34, 0.72), rgba(7, 10, 20, 0.82));
+  backdrop-filter: blur(12px);
+  color: var(--faction-humans);
+  overflow: hidden;
+}
+
+.mode-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 16%;
+  right: 16%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(var(--faction-humans-rgb), 0.7), transparent);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.mode-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(var(--faction-humans-rgb), 0.55);
+  background: linear-gradient(180deg, rgba(18, 27, 48, 0.8), rgba(8, 12, 24, 0.88));
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.mode-card.selected {
+  border-color: rgba(var(--faction-humans-rgb), 0.72);
+  background: linear-gradient(180deg, rgba(20, 31, 56, 0.78), rgba(8, 12, 24, 0.88));
+  box-shadow: 0 0 0 1px rgba(var(--faction-humans-rgb), 0.22), 0 14px 36px rgba(0, 0, 0, 0.48);
+}
+
+.mode-card.selected::before,
+.mode-card:hover::before {
+  opacity: 1;
+}
+
+.mode-card.invite-highlight {
+  border-color: rgba(var(--accent-gold-rgb), 0.65);
+}
+
+.mode-invite-tag {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: rgba(var(--accent-gold-rgb), 0.18);
+  border: 1px solid rgba(var(--accent-gold-rgb), 0.55);
+  color: var(--accent-gold);
+  font-family: var(--ui-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.mode-glyph {
+  height: clamp(42px, 6.2vh, 56px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.92;
+}
+
+.mode-glyph svg {
+  height: 100%;
+  width: auto;
+}
+
+.mode-name {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: #f4f7ff;
+  padding-left: 0.2em;
+}
+
+.mode-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.52;
+  color: var(--text-secondary);
+  max-width: 34ch;
+}
+
+.mode-actions {
+  margin-top: auto;
+  padding-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.mode-enter-cue {
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 16px;
+  border-radius: 6px;
+  border: 1px solid rgba(var(--faction-humans-rgb), 0.34);
+  background: rgba(var(--faction-humans-rgb), 0.08);
+  color: #cfe1ff;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.mode-card:hover .mode-enter-cue,
+.mode-card.selected .mode-enter-cue {
+  background: rgba(var(--faction-humans-rgb), 0.18);
+  border-color: rgba(var(--faction-humans-rgb), 0.72);
+  color: #fff;
+}
+
+.mode-btn-primary {
+  padding: 8px 15px;
+  border-radius: 6px;
+  border: 1px solid rgba(var(--accent-gold-rgb), 0.85);
+  background: linear-gradient(180deg, #ebd094, #d6b26d);
+  color: #10141e;
+  font-family: var(--ui-sans);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition: filter 0.15s, transform 0.15s;
+}
+
+.mode-btn-primary:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.mode-btn-secondary {
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px solid rgba(164, 186, 232, 0.24);
+  background: rgba(10, 15, 28, 0.7);
+  color: #b7c4e0;
+  font-family: var(--ui-sans);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+
+.mode-btn-secondary:hover {
+  border-color: rgba(164, 186, 232, 0.55);
+  color: #fff;
+  background: rgba(20, 28, 48, 0.85);
+}
+
+.home-status-error {
+  align-self: center;
+  padding: 8px 16px;
+  border-radius: 6px;
+  border: 1px solid rgba(var(--faction-machines-rgb), 0.45);
+  background: rgba(52, 16, 28, 0.65);
+  color: #f8bccd;
+  font-size: 12px;
+  text-align: center;
+}
+
+/* Unified 4-item reference & training bar below mode cards */
+.home-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-radius: 10px;
+  border: 1px solid rgba(164, 186, 232, 0.14);
+  background: rgba(8, 12, 24, 0.64);
+  backdrop-filter: blur(10px);
+  overflow: hidden;
+}
+
+.home-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 12px 15px;
+  border: none;
+  border-right: 1px solid rgba(164, 186, 232, 0.1);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.home-chip:last-child {
+  border-right: none;
+}
+
+.home-chip:hover {
+  background: rgba(164, 186, 232, 0.08);
+}
+
+.home-chip.highlight {
+  background: linear-gradient(180deg, rgba(var(--accent-gold-rgb), 0.09), rgba(var(--accent-gold-rgb), 0.02));
+}
+
+.home-chip.highlight:hover {
+  background: rgba(var(--accent-gold-rgb), 0.14);
+}
+
+.home-chip-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+}
+
+.home-chip strong {
+  color: #edf2ff;
+  font-family: var(--ui-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.home-chip-tag {
+  margin-left: auto;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(var(--accent-gold-rgb), 0.18);
+  color: var(--accent-gold);
+  font-family: var(--ui-mono);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.home-chip.done .home-chip-tag {
+  background: rgba(126, 227, 162, 0.15);
+  color: #9af4bc;
+}
+
+.home-chip-tag.muted {
+  background: rgba(164, 186, 232, 0.12);
+  color: #9ba9c7;
+}
+
+.home-chip-sub {
+  color: #7d8cad;
+  font-family: var(--ui-sans);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+/* ── Step 2: Hangar (Factions + Compact Roster + 3D Preview) ── */
 
 .faction-card {
   position: relative;
   flex: 1 1 0;
-  max-width: 460px;
-  /* Scales with the viewport instead of a hard 200px floor — the old fixed
-     min-height is what shoved the portraits over the ship row on laptops. */
-  height: clamp(120px, 22vh, 210px);
+  max-width: 470px;
+  height: clamp(132px, 23vh, 210px);
   padding: 0;
   border-width: 2px;
   border-radius: 10px;
   overflow: hidden;
   background: #05070e;
-  /* The portrait sits flat until chosen; selecting it brings it to life. */
   transition: border-color 0.18s, box-shadow 0.18s, transform 0.18s;
 }
 
@@ -480,7 +1068,6 @@
   transition: filter 0.25s, transform 0.4s ease;
 }
 
-/* Video variant: same absolute fill, object-fit covers the card dimensions. */
 video.faction-portrait-video {
   background-size: unset;
   background-position: unset;
@@ -490,16 +1077,15 @@ video.faction-portrait-video {
   object-position: center 18%;
 }
 
-/* Bottom-up gradient so the faction name stays legible over the art. */
 .faction-scrim {
   position: absolute;
   inset: 0;
   background: linear-gradient(
     to top,
-    rgba(3, 4, 10, 0.96) 0%,
-    rgba(3, 4, 10, 0.72) 26%,
-    rgba(3, 4, 10, 0.18) 52%,
-    rgba(3, 4, 10, 0) 72%
+    rgba(3, 5, 12, 0.94) 0%,
+    rgba(3, 5, 12, 0.66) 28%,
+    rgba(3, 5, 12, 0.14) 54%,
+    rgba(3, 5, 12, 0) 74%
   );
 }
 
@@ -508,34 +1094,34 @@ video.faction-portrait-video {
   left: 0;
   right: 0;
   bottom: 0;
-  padding: 14px 18px 16px;
+  padding: 14px 18px 15px;
   text-align: left;
 }
 
 .faction-tag {
-  font-size: 10px;
-  letter-spacing: 0.22em;
-  color: #8a96b8;
-  margin-bottom: 5px;
+  font-family: var(--ui-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  color: #93a2c2;
+  margin-bottom: 4px;
 }
 
 .faction-name {
-  font-size: 19px;
+  font-size: 20px;
   font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: 0.04em;
-  color: #eef2ff;
-  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.8);
+  line-height: 1.12;
+  letter-spacing: -0.01em;
+  color: #f3f6ff;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85);
 }
 
 .faction-mothership {
-  margin-top: 6px;
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  color: #aab4d4;
+  margin-top: 4px;
+  font-size: 12px;
+  color: #b4c0dc;
 }
 
-/* "SELECTED" ribbon — hidden until the card is the active side. */
 .faction-check {
   position: absolute;
   top: 12px;
@@ -543,41 +1129,41 @@ video.faction-portrait-video {
   z-index: 1;
   padding: 4px 9px;
   border-radius: 4px;
+  font-family: var(--ui-mono);
   font-size: 9px;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.14em;
   font-weight: 700;
-  color: #05070e;
+  color: #070b14;
   opacity: 0;
   transform: translateY(-4px);
   transition: opacity 0.18s, transform 0.18s;
 }
 
 .faction-card:hover .faction-portrait {
-  filter: grayscale(0.2) brightness(0.78) contrast(1.04);
+  filter: grayscale(0.2) brightness(0.8) contrast(1.04);
 }
 
 .faction-card:hover {
   border-color: rgba(180, 196, 240, 0.55);
 }
 
-/* Selected: full-color portrait, faction-colored frame + glow, lifts forward. */
 .faction-card.selected .faction-portrait {
   filter: grayscale(0) brightness(1) contrast(1.05) saturate(1.08);
   transform: scale(1);
 }
 
 .faction-card.selected {
-  transform: translateY(-3px);
+  transform: translateY(-2px);
 }
 
 .faction-card.humans.selected {
-  border-color: #89b4fa;
-  box-shadow: 0 0 0 1px rgba(137, 180, 250, 0.5), 0 8px 30px rgba(137, 180, 250, 0.35);
+  border-color: var(--faction-humans);
+  box-shadow: 0 0 0 1px rgba(var(--faction-humans-rgb), 0.45), 0 10px 30px rgba(var(--faction-humans-rgb), 0.28);
 }
 
 .faction-card.machines.selected {
-  border-color: #f38ba8;
-  box-shadow: 0 0 0 1px rgba(243, 139, 168, 0.5), 0 8px 30px rgba(243, 139, 168, 0.35);
+  border-color: var(--faction-machines);
+  box-shadow: 0 0 0 1px rgba(var(--faction-machines-rgb), 0.45), 0 10px 30px rgba(var(--faction-machines-rgb), 0.28);
 }
 
 .faction-card.selected .faction-check {
@@ -586,520 +1172,30 @@ video.faction-portrait-video {
 }
 
 .faction-card.humans.selected .faction-check {
-  background: #89b4fa;
+  background: var(--faction-humans);
 }
 
 .faction-card.machines.selected .faction-check {
-  background: #f38ba8;
+  background: var(--faction-machines);
 }
 
-.faction-card.humans.selected .faction-name {
-  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.8), 0 0 22px rgba(137, 180, 250, 0.45);
+.loadout-row.active .faction-card:not(.selected) {
+  border-color: rgba(164, 186, 232, 0.36);
 }
 
-.faction-card.machines.selected .faction-name {
-  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.8), 0 0 22px rgba(243, 139, 168, 0.45);
-}
-
-/* One-line pitch for the selected side, beneath the faction row. */
 .faction-desc {
   text-align: center;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.5;
-  letter-spacing: 0.04em;
-  color: #8a96b8;
-  max-width: 620px;
+  color: var(--text-secondary);
+  max-width: 660px;
   margin: 0 auto;
-  min-height: 2.6em; /* two lines reserved so toggling sides doesn't reflow */
+  min-height: 2.6em;
 }
-
-/* The row the arrow keys act on gets slightly brighter card borders. */
-.loadout-row.active .ship-card:not(.selected),
-.loadout-row.active .map-card:not(.selected) {
-  border-color: rgba(120, 140, 200, 0.45);
-}
-
-/* ── Arena picker: cinematic art with readable copy and tactical insets ── */
-
-.loadout-subheading {
-  text-align: center;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: #9aa6c8;
-}
-
-#loadout[data-step="3"] .lo-stage-inner {
-  max-width: 1180px;
-  gap: 14px;
-}
-
-/* Keep mission difficulty compact so the arenas get the visual emphasis. */
-#loadout-difficulty .diff-card {
-  min-height: 0;
-  max-width: none;
-  padding: 12px 18px;
-  gap: 5px;
-}
-
-#loadout-difficulty .card-title {
-  font-size: 12px;
-}
-
-#loadout-maps {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.map-card {
-  position: relative;
-  display: block;
-  isolation: isolate;
-  overflow: hidden;
-  width: 100%;
-  min-width: 0;
-  max-width: none;
-  min-height: 190px;
-  aspect-ratio: 1.5;
-  padding: 0;
-  background: #080d17;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  border-radius: 8px;
-  transition: border-color 0.18s, box-shadow 0.18s;
-}
-
-.map-art,
-.map-scrim {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.map-art img,
-.map-art-fallback svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center 42%;
-}
-
-.map-art {
-  filter: saturate(0.9) brightness(0.94);
-  transition: filter 0.25s, transform 0.35s;
-}
-
-.map-art-mosaic {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 2px;
-}
-
-.map-scrim {
-  background: linear-gradient(180deg, rgba(3, 7, 14, 0.06) 0%, rgba(3, 7, 14, 0) 35%, rgba(3, 7, 14, 0.5) 60%, #03070e 100%);
-}
-
-.map-card-body {
-  position: absolute;
-  inset: auto 0 0;
-  padding: 16px;
-}
-
-.map-card .card-title {
-  display: block;
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  color: #f1f5ff;
-  text-shadow: 0 2px 12px #000;
-}
-
-.map-card .card-blurb {
-  display: block;
-  min-height: 4.5em;
-  margin-top: 6px;
-  font-size: 11px;
-  line-height: 1.5;
-  letter-spacing: 0.02em;
-  color: #b9c7dc;
-}
-
-.map-selected {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  padding: 5px 7px;
-  border: 1px solid rgba(178, 214, 255, 0.6);
-  border-radius: 3px;
-  background: rgba(6, 14, 27, 0.85);
-  color: #d2e6ff;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  opacity: 0;
-}
-
-.map-tactical {
-  position: absolute;
-  top: 9px;
-  right: 9px;
-  width: 50px;
-  height: 50px;
-  opacity: 0;
-  transition: opacity 0.2s;
-}
-
-.map-tactical svg {
-  width: 100%;
-  height: 100%;
-}
-
-.map-card:hover .map-art,
-.map-card:focus-visible .map-art,
-.map-card.selected .map-art {
-  filter: saturate(1) brightness(1);
-}
-
-.map-card:hover .map-art {
-  transform: scale(1.035);
-}
-
-.map-card:hover .map-tactical,
-.map-card:focus-visible .map-tactical,
-.map-card.selected .map-tactical,
-.map-card.selected .map-selected {
-  opacity: 1;
-}
-
-.map-card.selected {
-  border-color: #b2d6ff;
-  box-shadow: 0 0 0 1px rgba(178, 214, 255, 0.4), 0 5px 22px rgba(74, 125, 196, 0.2);
-}
-
-.map-card:focus-visible {
-  outline: 2px solid #f9e2af;
-  outline-offset: 3px;
-}
-
-@media (max-width: 1100px) {
-  #loadout-maps {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .map-card {
-    aspect-ratio: 1.8;
-  }
-}
-
-@media (max-width: 520px) {
-  #loadout-maps {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .map-art,
-  .map-tactical {
-    transition: none;
-  }
-  .map-card:hover .map-art {
-    transform: none;
-  }
-}
-
-/* ── Difficulty cards: big name + blurb tiles, neutral lavender like maps ── */
-.diff-card {
-  display: flex;
-  flex: 1 1 0;
-  flex-direction: column;
-  justify-content: center;
-  gap: 8px;
-  max-width: 260px;
-  min-height: 130px;
-  padding: 18px 22px;
-  text-align: center;
-}
-
-.diff-card .card-title {
-  font-size: 16px;
-  letter-spacing: 0.16em;
-}
-
-.diff-card .card-blurb {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.diff-card.selected {
-  border-color: #b4befe;
-  box-shadow: 0 0 14px rgba(180, 190, 254, 0.3);
-  background: rgba(180, 190, 254, 0.08);
-}
-
-.loadout-row.active .diff-card:not(.selected) {
-  border-color: rgba(120, 140, 200, 0.45);
-}
-
-/* ── Step 1: mode select (the headline boxes) + pilot registration ── */
-
-.mode-row {
-  gap: 20px;
-}
-
-.mode-card {
-  flex: 1 1 0;
-  max-width: 380px;
-  padding: clamp(18px, 3.4vh, 34px) 30px clamp(16px, 3vh, 28px);
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  position: relative;
-  border-radius: 10px;
-  color: #89b4fa; /* the glyph strokes (currentColor) */
-}
-
-.mode-glyph {
-  height: clamp(44px, 8vh, 74px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.mode-glyph svg {
-  height: 100%;
-  width: auto;
-  opacity: 0.9;
-}
-
-.mode-name {
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: 0.2em;
-  color: #eef2ff;
-}
-
-.mode-desc {
-  font-size: 11.5px;
-  line-height: 1.6;
-  color: #8a96b8;
-  max-width: 34ch;
-  margin: 0 auto;
-}
-
-/* "SELECTED" ribbon — mirrors the faction cards' treatment. */
-.mode-badge {
-  position: absolute;
-  top: 14px;
-  right: 14px;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  padding: 4px 9px;
-  border-radius: 3px;
-  color: #05070e;
-  background: #89b4fa;
-  opacity: 0;
-  transform: translateY(-4px);
-  transition: opacity 0.18s, transform 0.18s;
-}
-
-.mode-card.selected {
-  border-color: #89b4fa;
-  background: rgba(137, 180, 250, 0.07);
-  box-shadow: 0 0 0 1px rgba(137, 180, 250, 0.5), 0 0 22px rgba(137, 180, 250, 0.25);
-}
-
-.mode-card.selected .mode-badge {
-  opacity: 1;
-  transform: none;
-}
-
-.loadout-row.active .mode-card:not(.selected) {
-  border-color: rgba(120, 140, 200, 0.45);
-}
-
-/* Callsign — pilot registration, the one gold moment on the splash. */
-.callsign-block {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  margin-top: 4px;
-}
-
-.callsign-label {
-  font-size: 10px;
-  letter-spacing: 0.34em;
-  text-transform: uppercase;
-  color: #f9e2af;
-}
-
-.callsign-input {
-  width: min(420px, 90%);
-  padding: 13px 18px;
-  text-align: center;
-  background: rgba(11, 13, 22, 0.8);
-  color: #f9e2af;
-  border: 1px solid rgba(249, 226, 175, 0.4);
-  border-radius: 5px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 19px;
-  font-weight: 700;
-  letter-spacing: 0.3em;
-  text-transform: uppercase;
-  outline: none;
-  box-shadow: 0 0 0 1px rgba(249, 226, 175, 0.08), 0 0 24px rgba(249, 226, 175, 0.07);
-  transition: border-color 0.15s, box-shadow 0.15s;
-}
-
-.callsign-input:focus {
-  border-color: #f9e2af;
-  box-shadow: 0 0 0 1px rgba(249, 226, 175, 0.25), 0 0 34px rgba(249, 226, 175, 0.18);
-}
-
-.callsign-input::placeholder {
-  color: rgba(249, 226, 175, 0.28);
-  font-weight: 400;
-}
-
-.callsign-note {
-  font-size: 9.5px;
-  letter-spacing: 0.1em;
-  color: #5b6680;
-}
-
-/* Flight School is a direct launch beside the normal mode flow: prominent
-   enough for a first sortie, compact enough not to become a third game mode. */
-.flight-school-entry {
-  width: min(760px, 92%);
-  margin: 0 auto;
-  padding: 13px 16px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  border: 1px solid rgba(116, 199, 236, 0.38);
-  border-radius: 7px;
-  background: linear-gradient(90deg, rgba(30, 75, 95, 0.32), rgba(11, 13, 22, 0.76));
-  box-shadow: 0 0 24px rgba(116, 199, 236, 0.08);
-}
-
-.flight-school-entry.complete {
-  border-color: rgba(166, 227, 161, 0.35);
-  background: linear-gradient(90deg, rgba(40, 80, 55, 0.28), rgba(11, 13, 22, 0.76));
-}
-
-.flight-school-entry-copy {
-  min-width: 0;
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 3px 14px;
-  align-items: baseline;
-}
-
-.flight-school-entry-kicker {
-  grid-column: 1 / -1;
-  color: #74c7ec;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.2em;
-}
-
-.flight-school-entry.complete .flight-school-entry-kicker {
-  color: #a6e3a1;
-}
-
-.flight-school-entry-copy strong {
-  color: #eef2ff;
-  font-size: 14px;
-  letter-spacing: 0.16em;
-  white-space: nowrap;
-}
-
-.flight-school-entry-copy > span:last-child {
-  color: #8a96b8;
-  font-size: 10.5px;
-  line-height: 1.45;
-}
-
-#loadout-flight-school {
-  flex: 0 0 auto;
-  padding: 10px 15px;
-  border: 1px solid rgba(116, 199, 236, 0.65);
-  border-radius: 4px;
-  background: rgba(116, 199, 236, 0.12);
-  color: #b9e8f5;
-  font: 700 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  letter-spacing: 0.15em;
-  cursor: pointer;
-}
-
-#loadout-flight-school:hover {
-  background: rgba(116, 199, 236, 0.22);
-  box-shadow: 0 0 16px rgba(116, 199, 236, 0.18);
-}
-
-.primer-entry {
-  width: min(760px, 92%);
-  margin: 0 auto;
-  padding: 10px 16px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  border: 1px solid rgba(229, 174, 105, 0.3);
-  border-radius: 7px;
-  background: linear-gradient(90deg, rgba(66, 48, 24, 0.24), rgba(11, 13, 22, 0.74));
-}
-
-.primer-entry-copy {
-  min-width: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 3px 14px;
-}
-
-.primer-entry-copy strong {
-  color: #f4e2c2;
-  font-size: 12px;
-  letter-spacing: 0.16em;
-  white-space: nowrap;
-}
-
-.primer-entry-copy span {
-  color: #8a96b8;
-  font-size: 10.5px;
-  line-height: 1.45;
-}
-
-#loadout-primer {
-  flex: 0 0 auto;
-  padding: 8px 14px;
-  border: 1px solid rgba(229, 174, 105, 0.58);
-  border-radius: 4px;
-  background: rgba(229, 174, 105, 0.12);
-  color: #f3d7a5;
-  font: 700 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  letter-spacing: 0.15em;
-  cursor: pointer;
-}
-
-#loadout-primer:hover {
-  background: rgba(229, 174, 105, 0.22);
-  box-shadow: 0 0 16px rgba(229, 174, 105, 0.16);
-}
-
-/* ── Step 2: the hangar grid — roster column beside the live preview ── */
 
 .hangar-grid {
   display: grid;
-  grid-template-columns: 250px 1fr;
+  grid-template-columns: 224px 1fr;
   gap: 16px;
   align-items: stretch;
 }
@@ -1114,56 +1210,38 @@ video.faction-portrait-video {
   max-width: none;
 }
 
-/* ── Step 3 (online): the quick-match / invite briefing ── */
-
-.online-note {
-  text-align: center;
-  font-size: 11.5px;
-  line-height: 1.7;
-  color: #8a96b8;
-  border: 1px dashed rgba(249, 226, 175, 0.3);
-  border-radius: 6px;
-  padding: 16px 22px;
-  max-width: 540px;
-  margin: 0 auto;
-}
-
-.online-note b {
-  color: #f9e2af;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-}
-
-.mission-summary {
-  text-align: center;
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  color: #7f8aa6;
-}
-
-/* When the faction row is the active one, frame the unselected side too. */
-.loadout-row.active .faction-card:not(.selected) {
-  border-color: rgba(150, 168, 220, 0.5);
-}
-
-/* ── Ship cards: compact thumbnail + name/role/one-liner + key bars ── */
-
 .ship-card {
   display: flex;
   align-items: center;
   gap: 12px;
-  max-width: 340px;
   padding: 10px 12px;
+  border-radius: 9px;
+  background: rgba(10, 14, 26, 0.72);
+  backdrop-filter: blur(8px);
+}
+
+.ship-card.humans.selected {
+  border-color: var(--faction-humans);
+  box-shadow: 0 0 18px rgba(var(--faction-humans-rgb), 0.24);
+  background: rgba(var(--faction-humans-rgb), 0.09);
+}
+
+.ship-card.machines.selected {
+  border-color: var(--faction-machines);
+  box-shadow: 0 0 18px rgba(var(--faction-machines-rgb), 0.24);
+  background: rgba(var(--faction-machines-rgb), 0.09);
+}
+
+.loadout-row.active .ship-card:not(.selected) {
+  border-color: rgba(164, 186, 232, 0.34);
 }
 
 .ship-thumb {
-  flex: 0 0 92px;
-  height: 66px;
-  border-radius: 4px;
-  border: 1px solid rgba(120, 140, 200, 0.18);
-  /* Placeholder until ShipPreview delivers the capture; the JS-set
-     background-image simply replaces this gradient. */
-  background: radial-gradient(ellipse at 50% 60%, rgba(120, 140, 200, 0.14), rgba(6, 8, 15, 0.9) 75%);
+  flex: 0 0 82px;
+  height: 58px;
+  border-radius: 5px;
+  border: 1px solid rgba(164, 186, 232, 0.16);
+  background: radial-gradient(ellipse at 50% 60%, rgba(120, 140, 200, 0.14), rgba(6, 8, 15, 0.92) 75%);
   background-size: cover;
   background-position: center;
 }
@@ -1174,118 +1252,72 @@ video.faction-portrait-video {
 }
 
 .card-title {
-  font-size: 13px;
-  letter-spacing: 0.12em;
-  color: #cdd6f4;
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #edf2ff;
 }
 
 .card-sub {
-  margin-top: 2px;
-  font-size: 11px;
-  color: #7f8aa6;
-  letter-spacing: 0.04em;
-}
-
-.card-blurb {
-  margin: 4px 0 6px;
-  font-size: 11px;
-  line-height: 1.4;
-  color: #8a96b8;
-}
-
-.stat-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   margin-top: 3px;
-  font-size: 10px;
-  color: #7f8aa6;
+  font-size: 11.5px;
+  color: #8896b3;
 }
 
-.stat-label {
-  width: 32px;
-  flex-shrink: 0;
-  text-align: right;
-  letter-spacing: 0.06em;
-}
-
-.stat-track {
-  flex: 1;
-  height: 5px;
-  border-radius: 3px;
-  background: rgba(120, 140, 200, 0.12);
-  overflow: hidden;
-}
-
-.stat-fill {
-  height: 100%;
-  background: linear-gradient(90deg, #4a7bff, #89b4fa);
-}
-
-.loadout-card.machines .stat-fill,
-#ship-preview.machines .stat-fill {
-  background: linear-gradient(90deg, #ff4d6d, #f38ba8);
-}
-
-/* ── Hangar preview: the one live 3D view of the selected ship ── */
-
+/* Hangar 3D Preview */
 #ship-preview {
   position: relative;
   display: flex;
-  gap: 16px;
+  gap: 18px;
   width: 100%;
-  min-width: 0; /* grid item — don't force the hangar column wider */
-  padding: 14px;
+  min-width: 0;
+  padding: 14px 16px;
   box-sizing: border-box;
-  border: 1px solid rgba(120, 140, 200, 0.25);
-  border-radius: 8px;
-  background: rgba(8, 10, 18, 0.55);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: rgba(9, 13, 24, 0.74);
+  backdrop-filter: blur(10px);
   transition: border-color 0.2s, box-shadow 0.2s;
 }
 
 #ship-preview.humans {
-  border-color: rgba(137, 180, 250, 0.45);
-  box-shadow: 0 0 26px rgba(137, 180, 250, 0.1);
+  border-color: rgba(var(--faction-humans-rgb), 0.38);
+  box-shadow: 0 0 28px rgba(var(--faction-humans-rgb), 0.08);
 }
 
 #ship-preview.machines {
-  border-color: rgba(243, 139, 168, 0.45);
-  box-shadow: 0 0 26px rgba(243, 139, 168, 0.1);
+  border-color: rgba(var(--faction-machines-rgb), 0.38);
+  box-shadow: 0 0 28px rgba(var(--faction-machines-rgb), 0.08);
 }
 
-/* The stage carries the hangar mood: a soft faction-colored glow pooled
-   behind the hull (the preview scene clears transparent) + faint scanlines. */
 #ship-preview-stage {
   position: relative;
-  flex: 1.25;
-  /* vh-scaled like the faction cards — a hard floor here would push the
-     footer rail's content on short screens (the stage scrolls instead). */
-  min-height: clamp(140px, 24vh, 230px);
-  border-radius: 6px;
+  flex: 1.35;
+  min-height: clamp(160px, 26vh, 236px);
+  border-radius: 7px;
   overflow: hidden;
   background: #04060c;
 }
 
 #ship-preview.humans #ship-preview-stage {
   background:
-    radial-gradient(ellipse at 50% 62%, rgba(137, 180, 250, 0.16), rgba(4, 6, 12, 0) 70%),
+    radial-gradient(ellipse at 50% 62%, rgba(var(--faction-humans-rgb), 0.16), rgba(4, 6, 12, 0) 70%),
     #04060c;
 }
 
 #ship-preview.machines #ship-preview-stage {
   background:
-    radial-gradient(ellipse at 50% 62%, rgba(243, 139, 168, 0.14), rgba(4, 6, 12, 0) 70%),
+    radial-gradient(ellipse at 50% 62%, rgba(var(--faction-machines-rgb), 0.15), rgba(4, 6, 12, 0) 70%),
     #04060c;
 }
 
-/* Faint command-interface scanlines over the live render. */
 #ship-preview-stage::after {
   content: "";
   position: absolute;
   inset: 0;
   background: repeating-linear-gradient(
     to bottom,
-    rgba(205, 214, 244, 0.025) 0 1px,
+    rgba(205, 214, 244, 0.022) 0 1px,
     transparent 1px 3px
   );
   pointer-events: none;
@@ -1305,104 +1337,536 @@ video.faction-portrait-video {
   min-width: 0;
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 5px;
 }
 
 .preview-name {
-  font-size: 17px;
+  font-size: 20px;
   font-weight: 700;
-  letter-spacing: 0.12em;
-  color: #eef2ff;
+  letter-spacing: -0.01em;
+  color: #f4f7ff;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
-#ship-preview.humans .preview-name { text-shadow: 0 0 16px rgba(137, 180, 250, 0.4); }
-#ship-preview.machines .preview-name { text-shadow: 0 0 16px rgba(243, 139, 168, 0.4); }
+.preview-class {
+  font-size: 13px;
+  font-weight: 500;
+  color: #90a0c0;
+}
 
 .preview-role {
-  font-size: 11px;
-  letter-spacing: 0.1em;
+  font-family: var(--ui-mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #7f8aa6;
+  color: #7786a6;
 }
 
 .preview-blurb {
-  font-size: 12px;
+  font-size: 12.5px;
   line-height: 1.5;
-  color: #8a96b8;
-  margin-bottom: 4px;
+  color: var(--text-secondary);
+  margin: 4px 0 8px;
 }
 
-/* The page's primary action — NEXT ▸ (page 1) and PLAY (page 2). */
-.loadout-cta {
-  align-self: center;
-  padding: 12px 64px;
-  background: rgba(5, 7, 14, 0.55);
-  border: 1px solid rgba(137, 180, 250, 0.55);
+.preview-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.stat-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-family: var(--ui-mono);
+  font-size: 10px;
+  color: #8493b2;
+}
+
+.stat-label {
+  width: 34px;
+  flex-shrink: 0;
+  text-align: right;
+  letter-spacing: 0.08em;
+}
+
+.stat-track {
+  flex: 1;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(164, 186, 232, 0.12);
+  overflow: hidden;
+}
+
+.stat-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #4b82ff, var(--faction-humans));
+  transition: width 0.2s ease;
+}
+
+#ship-preview.machines .stat-fill {
+  background: linear-gradient(90deg, #ec5275, var(--faction-machines));
+}
+
+/* ── Step 3 (Solo): Art-First Arena Gallery + Segmented Mission Controls ── */
+
+#loadout-maps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.map-card {
+  position: relative;
+  display: block;
+  isolation: isolate;
+  overflow: hidden;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  height: clamp(122px, 22vh, 174px);
+  padding: 0;
+  background: #080d17;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  border-radius: 9px;
+  border: 1px solid rgba(164, 186, 232, 0.2);
+  transition: border-color 0.18s, box-shadow 0.18s, transform 0.18s;
+}
+
+.loadout-row.active .map-card:not(.selected) {
+  border-color: rgba(164, 186, 232, 0.32);
+}
+
+.map-art,
+.map-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.map-art img,
+.map-art-fallback svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 42%;
+}
+
+.map-art {
+  filter: saturate(0.92) brightness(0.92);
+  transition: filter 0.25s, transform 0.35s;
+}
+
+.map-art-mosaic {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+}
+
+/* Light bottom fade only — keeps the top 60%+ of each painting unobstructed. */
+.map-scrim {
+  background: linear-gradient(
+    180deg,
+    rgba(3, 7, 14, 0.04) 0%,
+    rgba(3, 7, 14, 0) 48%,
+    rgba(3, 7, 14, 0.72) 82%,
+    rgba(3, 7, 14, 0.94) 100%
+  );
+}
+
+.map-card-body {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 12px 14px;
+}
+
+.map-card .card-title {
+  display: block;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #f4f7ff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.95);
+}
+
+.map-selected {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 3px 7px;
+  border: 1px solid rgba(var(--accent-gold-rgb), 0.75);
   border-radius: 4px;
-  color: #cdd6f4;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  background: rgba(8, 13, 24, 0.88);
+  color: var(--accent-gold);
+  font-family: var(--ui-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  opacity: 0;
+  transition: opacity 0.16s;
+}
+
+.map-tactical {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 44px;
+  height: 44px;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.map-tactical svg {
+  width: 100%;
+  height: 100%;
+}
+
+.map-card:hover .map-art,
+.map-card:focus-visible .map-art,
+.map-card.selected .map-art {
+  filter: saturate(1.04) brightness(1);
+}
+
+.map-card:hover .map-art {
+  transform: scale(1.04);
+}
+
+.map-card:hover .map-tactical,
+.map-card:focus-visible .map-tactical,
+.map-card.selected .map-tactical,
+.map-card.selected .map-selected {
+  opacity: 1;
+}
+
+.map-card.selected {
+  border-color: var(--accent-gold);
+  box-shadow: 0 0 0 1px rgba(var(--accent-gold-rgb), 0.45), 0 6px 24px rgba(0, 0, 0, 0.5);
+}
+
+.map-card:focus-visible {
+  outline: 2px solid var(--accent-gold);
+  outline-offset: 3px;
+}
+
+/* Single shared briefing strip beneath the 4×2 arena grid */
+.arena-briefing {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 16px;
+  border-radius: 9px;
+  border: 1px solid rgba(164, 186, 232, 0.15);
+  background: rgba(9, 13, 24, 0.74);
+  backdrop-filter: blur(10px);
+}
+
+.arena-briefing-svg {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+}
+
+.arena-briefing-svg svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.arena-briefing-copy {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.arena-briefing-copy strong {
   font-size: 14px;
+  font-weight: 700;
+  color: #f3f6ff;
+  white-space: nowrap;
+}
+
+.arena-briefing-copy span {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* Compact Mission Controls Bar (Difficulty segmented pills + dev Seat toggle) */
+.mission-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 11px 16px;
+  border-radius: 9px;
+  border: 1px solid rgba(164, 186, 232, 0.15);
+  background: rgba(9, 13, 24, 0.74);
+  backdrop-filter: blur(10px);
+}
+
+.mc-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.mc-diff-group {
+  flex: 1 1 auto;
+}
+
+.mc-role-group {
+  flex: 0 0 auto;
+}
+
+.mc-label {
+  font-family: var(--ui-mono);
+  font-size: 10px;
+  font-weight: 700;
   letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #7d8cad;
+  white-space: nowrap;
+}
+
+.seg-track {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 7px;
+  background: rgba(5, 8, 16, 0.84);
+  border: 1px solid rgba(164, 186, 232, 0.14);
+  transition: border-color 0.15s;
+}
+
+.seg-track.active {
+  border-color: rgba(var(--faction-humans-rgb), 0.55);
+}
+
+.seg-pill {
+  padding: 6px 14px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: #8f9ec0;
+  font-family: var(--ui-sans);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s, color 0.15s;
+  white-space: nowrap;
+  transition: background 0.14s, color 0.14s, box-shadow 0.14s;
+}
+
+.seg-pill:hover {
+  color: #e4ecff;
+}
+
+.seg-pill.selected {
+  background: rgba(var(--faction-humans-rgb), 0.22);
+  color: #f3f7ff;
+  box-shadow: inset 0 0 0 1px rgba(var(--faction-humans-rgb), 0.52);
+}
+
+.mc-blurb {
+  font-size: 12px;
+  color: #8f9ec0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mc-divider {
+  width: 1px;
+  height: 26px;
+  background: rgba(164, 186, 232, 0.16);
+  flex: 0 0 auto;
+}
+
+/* ── Step 3 (Online Invite): Clean Centered Card ── */
+
+.invite-card {
+  width: min(520px, 100%);
+  margin: 0 auto;
+  padding: 32px 34px;
+  border-radius: 12px;
+  border: 1px solid rgba(var(--accent-gold-rgb), 0.34);
+  background: rgba(9, 13, 24, 0.84);
+  backdrop-filter: blur(14px);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
+}
+
+.invite-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  color: #f5f7ff;
+}
+
+.invite-copy {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.58;
+  color: var(--text-secondary);
+  max-width: 44ch;
+}
+
+.invite-loadout {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(164, 186, 232, 0.2);
+  background: rgba(6, 9, 18, 0.72);
+  font-size: 12.5px;
+  color: #c2cde4;
+}
+
+.invite-loadout strong {
+  color: #f4f7ff;
+}
+
+.invite-error {
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px solid rgba(var(--faction-machines-rgb), 0.45);
+  background: rgba(60, 18, 30, 0.55);
+  color: #f8bccd;
+  font-size: 12px;
+}
+
+.invite-cta {
+  margin-top: 4px;
+  padding: 12px 36px;
+  border-radius: 7px;
+  border: 1px solid #f7dfa9;
+  background: linear-gradient(180deg, #ebd094, #d7b46f);
+  color: #10141e;
+  font-family: var(--ui-sans);
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  box-shadow: 0 6px 24px rgba(var(--accent-gold-rgb), 0.24);
+  transition: filter 0.15s, transform 0.15s;
+}
+
+.invite-cta:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+/* ── Bottom Rail Primary & Back CTAs ── */
+
+.loadout-cta {
+  padding: 10px 32px;
+  border-radius: 6px;
+  border: 1px solid rgba(var(--faction-humans-rgb), 0.75);
+  background: linear-gradient(180deg, rgba(var(--faction-humans-rgb), 0.26), rgba(var(--faction-humans-rgb), 0.14));
+  color: #f2f7ff;
+  font-family: var(--ui-sans);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 4px 18px rgba(var(--faction-humans-rgb), 0.18);
+  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.15s;
 }
 
 .loadout-cta:hover {
-  background: rgba(137, 180, 250, 0.16);
-  border-color: rgba(137, 180, 250, 0.9);
-  color: #89b4fa;
-  box-shadow: 0 0 18px rgba(137, 180, 250, 0.3);
+  background: linear-gradient(180deg, rgba(var(--faction-humans-rgb), 0.36), rgba(var(--faction-humans-rgb), 0.22));
+  border-color: var(--faction-humans);
+  box-shadow: 0 6px 24px rgba(var(--faction-humans-rgb), 0.3);
+  transform: translateY(-1px);
 }
 
 .loadout-cta.machines {
-  border-color: rgba(243, 139, 168, 0.55);
+  border-color: rgba(var(--faction-machines-rgb), 0.75);
+  background: linear-gradient(180deg, rgba(var(--faction-machines-rgb), 0.25), rgba(var(--faction-machines-rgb), 0.13));
+  box-shadow: 0 4px 18px rgba(var(--faction-machines-rgb), 0.18);
 }
 
 .loadout-cta.machines:hover {
-  background: rgba(243, 139, 168, 0.14);
-  border-color: rgba(243, 139, 168, 0.9);
-  color: #f38ba8;
-  box-shadow: 0 0 18px rgba(243, 139, 168, 0.3);
+  background: linear-gradient(180deg, rgba(var(--faction-machines-rgb), 0.36), rgba(var(--faction-machines-rgb), 0.2));
+  border-color: var(--faction-machines);
+  box-shadow: 0 6px 24px rgba(var(--faction-machines-rgb), 0.3);
 }
 
-/* CONTINUE — the returning player's one-press relaunch on step 1. Gold like
-   the PILOT chip and callsign: the "your saved identity" accent. */
-.loadout-cta.continue {
-  border-color: rgba(249, 226, 175, 0.55);
-  color: #f9e2af;
-}
-
-.loadout-cta.continue:hover {
-  background: rgba(249, 226, 175, 0.12);
-  border-color: #f9e2af;
-  color: #f9e2af;
-  box-shadow: 0 0 18px rgba(249, 226, 175, 0.3);
-}
-
-/* BACK — subdued secondary, steps back one page. */
 .loadout-back {
-  padding: 12px 28px;
-  background: none;
-  border: 1px solid rgba(120, 140, 200, 0.3);
-  border-radius: 4px;
-  color: #8a96b8;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 13px;
-  letter-spacing: 0.14em;
+  padding: 8px 16px;
+  background: rgba(12, 16, 28, 0.55);
+  border: 1px solid rgba(164, 186, 232, 0.2);
+  border-radius: 6px;
+  color: #9ba9c7;
+  font-family: var(--ui-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
   cursor: pointer;
-  transition: border-color 0.15s, color 0.15s;
+  white-space: nowrap;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
 }
 
 .loadout-back:hover {
-  border-color: rgba(180, 196, 240, 0.55);
-  color: #cdd6f4;
+  border-color: rgba(164, 186, 232, 0.48);
+  color: #eef2ff;
+  background: rgba(20, 28, 48, 0.78);
 }
 
 .loadout-hint {
   text-align: right;
+  font-family: var(--ui-mono);
   font-size: 10px;
   letter-spacing: 0.08em;
-  color: #5b6680;
+  color: #5e6d8c;
+  white-space: nowrap;
+}
+
+@media (max-width: 1100px) {
+  #loadout-maps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .map-card {
+    height: 152px;
+  }
+  .mc-blurb {
+    display: none;
+  }
+}
+
+@media (max-width: 520px) {
+  #loadout-maps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-art,
+  .map-tactical {
+    transition: none;
+  }
+  .map-card:hover .map-art {
+    transform: none;
+  }
 }
 
 /* ── Flight-controls overlay ── */
@@ -1773,33 +2237,27 @@ video.faction-portrait-video {
     padding: 14px 14px 20px;
   }
 
-  /* The loadout frame already spans the viewport; just tighten the rails
-     and stack what was side-by-side. */
   #splash[data-state="factionSelect"] #splash-panel {
     padding: 0;
   }
 
   .lo-rail,
-  .lo-rail-bot,
-  .lo-dev-banner {
-    padding-left: 14px;
-    padding-right: 14px;
+  .lo-rail-bot {
+    padding-left: 16px;
+    padding-right: 16px;
   }
 
-  .lo-dev-banner {
-    white-space: normal;
+  .lo-stage {
+    padding: 14px 16px;
   }
 
-  /* Step dots and the key hint are desktop niceties — the narrow rail
-     keeps title + pilot chip (top) and utils + CTAs (bottom). */
   .lo-steps,
   .lo-hint-side {
     display: none;
   }
 
-  .lo-utils {
-    flex: 0 1 auto;
-    gap: 12px;
+  .lo-pilot-input {
+    width: 84px;
   }
 
   .mode-row {
@@ -1809,6 +2267,20 @@ video.faction-portrait-video {
 
   .mode-card {
     width: 100%;
+    max-width: 480px;
+  }
+
+  .home-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .home-chip:nth-child(2) {
+    border-right: none;
+  }
+
+  .home-chip:nth-child(1),
+  .home-chip:nth-child(2) {
+    border-bottom: 1px solid rgba(164, 186, 232, 0.1);
   }
 
   .hangar-grid {
@@ -1817,6 +2289,34 @@ video.faction-portrait-video {
 
   #ship-preview {
     flex-direction: column;
+  }
+
+  .mission-controls {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .mc-divider {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .home-strip {
+    grid-template-columns: 1fr;
+  }
+
+  .home-chip {
+    border-right: none;
+    border-bottom: 1px solid rgba(164, 186, 232, 0.1);
+  }
+
+  .home-chip:last-child {
+    border-bottom: none;
+  }
+
+  .lo-loadout-pill {
+    display: none;
   }
 }
 

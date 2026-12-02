@@ -3,7 +3,6 @@ import { FACTION_THEME, opposing, type Faction } from "@space-duel/shared";
 import {
   hasSavedLoadout,
   hasCompletedFlightSchool,
-  hasSeenGuide,
   hasSeenIntro,
   loadPilotName,
   loadSavedLoadout,
@@ -28,7 +27,12 @@ import {
   type DifficultyId,
 } from "./Difficulty";
 import type { ShipPreview } from "./ShipPreview";
-import { isGraphicsQuality, loadGraphicsQuality, saveGraphicsQuality } from "./GraphicsQuality";
+import {
+  isGraphicsQuality,
+  loadGraphicsQuality,
+  saveGraphicsQuality,
+  type GraphicsQuality,
+} from "./GraphicsQuality";
 import { inviteRoomId } from "../net/NetClient";
 import { overrideCount } from "./ConfigOverrides";
 import {
@@ -57,52 +61,20 @@ export interface LoadoutActions {
 }
 
 /**
- * The loadout stage of the splash flow — and the splash's front door: pick a
- * mode, a side + ship, then the mission. Plain DOM like the HUD (no
- * framework). First-timers get the story crawl as a gate between MODE and
- * HANGAR (actions.firstRunIntro); returning players (intro seen + saved
- * loadout) get a gold CONTINUE CTA on step 1 that relaunches the saved
- * loadout in the selected mode with one press of Enter (the old quick-play
- * screen, folded into the frame).
+ * The loadout stage of the splash flow — and the splash's front door:
+ *   1 — HOME: atmospheric title screen with direct-entry Solo / Multiplayer
+ *       cards (plus one-click Quick Play / Frontier for returning pilots) and
+ *       a compact utility strip for Flight School, Field Manual, Story Primer,
+ *       and Controls.
+ *   2 — HANGAR: faction portrait cards, compact ship roster, and live 3D
+ *       turntable preview with stats.
+ *   3 — MISSION: art-first 4×2 arena gallery + compact difficulty/seat bar
+ *       (solo), or the zero-scroll 2-column Frontier command table (online).
  *
- * Layout — every step renders inside a fixed row frame so nothing can
- * overlap on short laptop screens (the old free-flowing column bug):
- *
- *   dev banner     "under active development" strip + YouTube link (always on)
- *   header rail    title · step dots (MODE/HANGAR/MISSION) · PILOT chip
- *   stage          the current step's cards; scrolls if it must
- *   footer rail    CONTROLS/REPLAY INTRO/MATCH SETTINGS · BACK + NEXT/LAUNCH · key hint
- *
- * The three steps:
- *   1 — MODE: solo vs. multiplayer as the headline boxes + the callsign,
- *       styled as pilot registration (it feeds the PILOT chip live).
- *   2 — HANGAR: faction cards, the selected side's roster, the live preview.
- *   3 — MISSION: solo → difficulty + arena + deployment; online → the
- *       quick-match/invite briefing + the difficulty + arena pickers (the
- *       ROOM owns both: the picks ride the join and apply when this player's
- *       join creates the room — joiners inherit the host's board and AI
- *       skill). An INVITE join hides the pickers entirely: the friend's room
- *       already has its arena + difficulty, so there is genuinely nothing to
- *       pick.
- *
- * Interaction:
- *   - every selection (mode, faction, ship, difficulty, map, callsign) is
- *     saved immediately, so quick play always reflects the latest choice;
- *   - fully keyboard-driven: ←/→ select within the active row, ↑/↓ switch
- *     rows, ENTER next-then-launch, ESC back (or closes the controls overlay);
- *   - mouse clicking any card or button works too.
- *
- * Ship stats are read straight from GameConfig.shipTypes and normalized
- * against the catalog maxima — no duplicated numbers to drift. Ship card
- * thumbnails + the big preview come from ShipPreview (one live 3D view only;
- * cards get cached static captures).
+ * Persistent chrome stays lean: one top bar (brand/breadcrumbs + inline
+ * editable pilot callsign + Options popover) and one single-row bottom rail.
  */
 
-/**
- * Portrait art per side — the big, pronounced faces on the faction cards.
- * Resolved against BASE_URL (like the splash poster) so it loads under the
- * GitHub Pages sub-path too.
- */
 const FACTION_PORTRAIT: Record<Faction, string | null> = {
   humans: null,
   machines: null,
@@ -163,12 +135,16 @@ export const SHIP_INFO: Record<
   },
 };
 
-/** The arena-picker options: public maps (catalog order) then Random. Hidden
- * catalog entries remain available to the local Map Editor. */
+const GRAPHICS_OPTIONS: readonly { id: GraphicsQuality; label: string }[] = [
+  { id: "performance", label: "Perf" },
+  { id: "balanced", label: "Balanced" },
+  { id: "sharp", label: "Sharp" },
+];
+
+/** The arena-picker options: public maps (catalog order) then Random. */
 const MAP_OPTIONS: MapId[] = [...EXPOSED_MAP_IDS, "random"];
 
-/** Cinematic arena artwork; paths are resolved against Vite's /play/ base.
- * Unillustrated developer maps retain the config-derived schematic. */
+/** Cinematic arena artwork; paths are resolved against Vite's /play/ base. */
 const MAP_ART: Partial<Record<MapId, string>> = {
   openVoid: "map-art/openVoid.webp",
   asteroidBelt: "map-art/asteroidBelt.webp",
@@ -180,11 +156,9 @@ const MAP_ART: Partial<Record<MapId, string>> = {
 };
 
 /** Observer is developer doctrine tooling, like Match Settings/Map Editor —
- * available from the local Vite dev server, stripped from production builds. */
+ *  available from the local Vite dev server, stripped from production builds. */
 const SHOW_OBSERVER = import.meta.env.DEV;
 
-/** Card title + blurb for a map option (Random is synthetic; the rest read
- *  straight from the catalog so there's no duplicated copy to drift). */
 function mapCardInfo(id: MapId): { name: string; blurb: string } {
   if (id === "random") {
     return { name: "Random", blurb: "A different arena every match." };
@@ -193,16 +167,10 @@ function mapCardInfo(id: MapId): { name: string; blurb: string } {
   return { name: m.name, blurb: m.blurb };
 }
 
-/** Half-extent (world units) the thumbnail maps onto its 100×100 viewBox —
- *  big enough to frame the most-separated carriers (The Void's ±850). */
 const THUMB_WORLD_HALF = 900;
 
 /**
- * A top-down tactical schematic of a map, drawn straight from its MapConfig:
- * the two carriers, asteroid regions (or a scatter speckle for an unregioned
- * field), and nebula blobs — all in their real relative positions, so the card
- * actually previews the battlefield with no art assets. +Z (the machine
- * carrier) is up, matching the in-game north-up radar. Random gets a "?".
+ * A top-down tactical schematic of a map, drawn straight from its MapConfig.
  */
 function mapThumbnailSvg(id: MapId): string {
   const back = `<rect x="2" y="2" width="96" height="96" rx="4" fill="#0a0c15" stroke="rgba(120,140,200,0.3)" stroke-width="1"/>`;
@@ -223,14 +191,11 @@ function mapThumbnailSvg(id: MapId): string {
   const sr = (r: number): string => ((r / THUMB_WORLD_HALF) * 48).toFixed(1);
 
   const parts: string[] = [];
-  // Nebula stealth blobs (drawn under the rocks).
   for (const z of m.nebulaZones) {
     parts.push(
       `<circle cx="${sx(z.xFrac * ax)}" cy="${sy(z.zFrac * az)}" r="${sr(z.radius)}" fill="rgba(150,90,210,0.32)"/>`,
     );
   }
-  // Asteroids: real region circles, or a deterministic spiral speckle standing
-  // in for a full-arena scatter field (no regions but count > 0).
   const regions = m.asteroids.regions;
   if (regions && regions.length > 0) {
     for (const rg of regions) {
@@ -241,15 +206,13 @@ function mapThumbnailSvg(id: MapId): string {
   } else if (m.asteroids.count > 0) {
     const n = Math.min(18, m.asteroids.count);
     for (let i = 0; i < n; i++) {
-      const ang = i * 2.4; // golden-angle spiral → even fill
+      const ang = i * 2.4;
       const rad = Math.sqrt((i + 0.5) / n) * 520;
       parts.push(
         `<circle cx="${sx(Math.cos(ang) * rad)}" cy="${sy(Math.sin(ang) * rad)}" r="1.6" fill="rgba(150,150,165,0.5)"/>`,
       );
     }
   }
-  // Wrecks — a dark slab at the hulk's footprint (drawn under the carriers).
-  // Assumes the rotationY 0/π facings the presets use (axis-aligned footprint).
   for (const h of m.hazards ?? []) {
     if (h.kind !== "hulk") continue;
     const rects = GameConfig.mothership.hullRects[h.source];
@@ -262,13 +225,12 @@ function mapThumbnailSvg(id: MapId): string {
       z1 = Math.max(z1, rc.z1);
     }
     const sc = h.scale ?? 1;
-    const wpx = (2 * hw * sc) / THUMB_WORLD_HALF * 48;
-    const dpx = ((z1 - z0) * sc) / THUMB_WORLD_HALF * 48;
+    const wpx = ((2 * hw * sc) / THUMB_WORLD_HALF) * 48;
+    const dpx = (((z1 - z0) * sc) / THUMB_WORLD_HALF) * 48;
     parts.push(
       `<rect x="${(parseFloat(sx(h.x)) - wpx / 2).toFixed(1)}" y="${(parseFloat(sy(h.z)) - dpx / 2).toFixed(1)}" width="${wpx.toFixed(1)}" height="${dpx.toFixed(1)}" rx="1" fill="rgba(70,72,82,0.9)"/>`,
     );
   }
-  // Relays are the tactical destinations, so show them above their cover.
   for (const station of m.stations ?? []) {
     const x = parseFloat(sx(station.xFrac * ax));
     const y = parseFloat(sy(station.zFrac * az));
@@ -276,7 +238,6 @@ function mapThumbnailSvg(id: MapId): string {
       `<path d="M ${x} ${y - 2} L ${x + 2} ${y} L ${x} ${y + 2} L ${x - 2} ${y} Z" fill="#b7e6b4" stroke="#14251c" stroke-width="0.6"/>`,
     );
   }
-  // Carriers — neutral steel bars (the schematic is faction-agnostic).
   const cx = (parseFloat(sx(0)) - 8).toFixed(1);
   for (const cz of [m.carrierZ.player, m.carrierZ.enemy]) {
     parts.push(
@@ -286,13 +247,11 @@ function mapThumbnailSvg(id: MapId): string {
   return wrap(parts.join(""));
 }
 
-/** Sustained gun output (damage/sec) — what the GUNS bar shows. */
 function gunsDps(id: ShipTypeId): number {
   const t = GameConfig.shipTypes[id];
   return (t.laserDamage * 1000) / t.fireCooldownMs;
 }
 
-/** Catalog maxima the stat bars normalize against. */
 const ALL_IDS = Object.keys(GameConfig.shipTypes) as ShipTypeId[];
 const MAX_STAT = {
   speed: Math.max(...ALL_IDS.map((id) => GameConfig.shipTypes[id].maxSpeed)),
@@ -303,39 +262,24 @@ const MAX_STAT = {
 };
 
 type Row = "mode" | "faction" | "ship" | "difficulty" | "map" | "role";
-
-/** The three loadout steps; the header rail's dots mirror them. */
 type Step = 1 | 2 | 3;
-const STEP_LABELS: Record<Step, string> = { 1: "MODE", 2: "HANGAR", 3: "MISSION" };
 
 export class LoadoutMenu {
-  /** Solo vs. multiplayer — chosen first, adapts everything downstream. */
   private mode: LaunchMode;
   private faction: Faction;
   private shipType: ShipTypeId;
-  /** Enemy-skill preset — easy / medium / hard (solo only). */
   private difficulty: DifficultyId;
-  /** The arena selection — a concrete map (pinned) or "random" (re-rolls). */
   private mapSelection: MapId;
-  /**
-   * Development-only solo deployment role: hand the seat to an AI and
-   * OBSERVE the whole battle from the spectator camera. Deliberately not
-   * persisted, and forced off in production as a second line of defense.
-   */
   private spectate = false;
-  /** Which page of the loadout is showing. */
   private step: Step = 1;
-  /** Which row ←/→ act on; ↑/↓ move between them. */
   private activeRow: Row = "mode";
   private detached = false;
-  /** Live label override for the online launch CTA ("CONNECTING…", errors). */
+  private optionsOpen = false;
   private onlineStatus: string | null = null;
   private frontierSnapshot: FrontierSnapshot | null = null;
   private frontierRequested = false;
   private frontierLoading = false;
   private frontierFailed = false;
-  /** True once the player explicitly picks a sector on Step 3, so background
-   *  refreshes don't yank their selection away. */
   private frontierManualPick = false;
   private frontierPollTimer: number | null = null;
 
@@ -350,80 +294,67 @@ export class LoadoutMenu {
     this.shipType = saved.shipType;
     this.difficulty = loadSavedDifficulty();
     this.mapSelection = loadSavedMapSelection();
-    // An invite link means the player came to join a friend — preselect
-    // multiplayer (they can still switch to solo explicitly).
     this.mode = inviteRoomId() ? "online" : loadSavedMode();
     this.wireControlsOverlay();
     this.render();
     window.addEventListener("keydown", this.onKeyDown);
+    document.addEventListener("pointerdown", this.onDocPointerDown);
   }
 
   get loadout(): PlayerLoadout {
     return { faction: this.faction, shipType: this.shipType };
   }
 
-  /** Whether the pilot chose OBSERVE on the mission step (solo only). */
   get spectateSelected(): boolean {
     return SHOW_OBSERVER && this.spectate;
   }
 
-  /**
-   * Persist the selection and detach the keyboard handler. Call exactly when
-   * the game launches — after this the arrow keys belong to the ship.
-   */
   commit(): PlayerLoadout {
     this.stopFrontierPolling();
+    this.optionsOpen = false;
     if (!this.detached) {
       this.detached = true;
       window.removeEventListener("keydown", this.onKeyDown);
+      document.removeEventListener("pointerdown", this.onDocPointerDown);
       this.saveAll();
     }
     return this.loadout;
   }
 
-  /**
-   * Live label for the online launch CTA — "CONNECTING…" then an error line
-   * when a join fails (null restores the launch label). A failed connect
-   * hands control back to the menu, so the keyboard re-attaches too.
-   */
   setOnlineStatus(text: string | null): void {
     this.onlineStatus = text;
     if (this.detached) {
       this.detached = false;
       window.addEventListener("keydown", this.onKeyDown);
+      document.addEventListener("pointerdown", this.onDocPointerDown);
       this.syncFrontierPolling();
     }
     this.render();
   }
 
-  /** Re-render on external state the menu displays (the Match Settings
-   *  override count in the footer) — main.ts calls it when settings change. */
   refresh(): void {
     this.render();
   }
 
-  /** The keyboard-walkable rows of the current step. Online mission setup
-   *  uses the frontier sector row with fixed Normal difficulty.
-   *  An INVITE join gets no picker at all: the friend's room already has its
-   *  arena + difficulty, so offering a choice that can't apply would just
-   *  mislead. */
   private rows(): readonly Row[] {
     if (this.step === 1) return ["mode"];
     if (this.step === 2) return ["faction", "ship"];
     if (this.mode === "solo") {
-      return SHOW_OBSERVER
-        ? ["map", "difficulty", "role"]
-        : ["map", "difficulty"];
+      return SHOW_OBSERVER ? ["map", "difficulty", "role"] : ["map", "difficulty"];
     }
     return inviteRoomId() ? [] : ["map"];
   }
 
+  private readonly onDocPointerDown = (e: PointerEvent): void => {
+    if (!this.optionsOpen) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest(".lo-options-wrap")) return;
+    this.optionsOpen = false;
+    this.render();
+  };
+
   private readonly onKeyDown = (e: KeyboardEvent): void => {
-    // Only act while the loadout is the active splash page — never behind the
-    // match-settings overlay (whose Enter would otherwise launch the game),
-    // nor during the intro crawl.
     if (document.getElementById("splash")?.dataset.state !== "factionSelect") return;
-    // The controls overlay swallows Esc (close) and Enter (nothing) first.
     const overlay = document.getElementById("controls-overlay");
     if (overlay?.classList.contains("open")) {
       if (e.code === "Escape" || e.code === "Enter") {
@@ -432,25 +363,22 @@ export class LoadoutMenu {
       }
       return;
     }
-    // The Field Manual owns the keyboard while it's up (its own handler pages
-    // with ←/→/Enter and closes on Esc) — the menu must not also act on them.
     if (document.getElementById("field-manual")?.classList.contains("open")) return;
-    // A focused form control owns the arrow keys (the match-settings overlay
-    // can sit on top of this menu, and its sliders/number fields would be
-    // frozen by the preventDefault below).
     const target = e.target as HTMLElement | null;
     if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
+
+    if (this.optionsOpen && e.code === "Escape") {
+      e.preventDefault();
+      this.optionsOpen = false;
+      this.render();
+      return;
+    }
+
     switch (e.code) {
       case "Enter":
-        // A focused button (Tab navigation) keeps its native Enter-click —
-        // that's how keyboard users reach NEXT past a CONTINUE default.
         if (target?.tagName === "BUTTON") return;
-        // Step 1 with a saved run launches it (CONTINUE); otherwise steps 1
-        // and 2 advance and step 3 launches in the chosen mode (the same
-        // paths the footer buttons take). main.ts no longer launches on
-        // Enter in factionSelect — this owns it.
         e.preventDefault();
-        if (this.step === 1 && this.canContinue()) this.continueSaved();
+        if (this.step === 1 && this.canContinue()) this.continueSaved(this.mode);
         else if (this.step < 3) this.advance();
         else this.onPlay(this.mode);
         break;
@@ -478,10 +406,8 @@ export class LoadoutMenu {
         const dir = e.code === "ArrowRight" ? 1 : -1;
         if (this.rows().length === 0) break;
         if (this.activeRow === "mode") {
-          // Only two modes — either arrow toggles.
           this.mode = this.mode === "solo" ? "online" : "solo";
         } else if (this.activeRow === "faction") {
-          // Only two sides — either arrow toggles.
           this.setFaction(opposing(this.faction));
         } else if (this.activeRow === "ship") {
           const ships = GameConfig.factionShips[this.faction];
@@ -493,11 +419,10 @@ export class LoadoutMenu {
             DIFFICULTY_ORDER.length;
           this.difficulty = DIFFICULTY_ORDER[idx];
         } else if (this.activeRow === "role") {
-          // Two roles — either arrow toggles. (Not persisted; see field doc.)
           this.spectate = !this.spectate;
         } else {
-          const options: readonly MapId[] = this.mode === "online"
-            ? FRONTIER_SECTORS.map((s) => s.id) : MAP_OPTIONS;
+          const options: readonly MapId[] =
+            this.mode === "online" ? FRONTIER_SECTORS.map((s) => s.id) : MAP_OPTIONS;
           const idx = (options.indexOf(this.mapSelection) + dir + options.length) % options.length;
           this.mapSelection = options[idx];
           if (this.mode === "online") this.frontierManualPick = true;
@@ -510,15 +435,14 @@ export class LoadoutMenu {
     }
   };
 
-  /** Artwork makes the mission step taller on small windows. Keep the
-   * keyboard's selected card visible when changing rows or cycling arenas. */
   private scrollActiveSelectionIntoView(): void {
-    this.root.querySelector<HTMLElement>(".loadout-row.active .selected, .frontier-sector.selected")
+    this.root
+      .querySelector<HTMLElement>(".loadout-row.active .selected, .frontier-sector.selected")
       ?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 
-  /** Move to a loadout step, landing the cursor on its first row. */
   private goStep(next: Step): void {
+    this.optionsOpen = false;
     this.step = next;
     if (next === 3) {
       this.frontierManualPick = false;
@@ -531,53 +455,44 @@ export class LoadoutMenu {
     this.render();
   }
 
-  /** Advance one step. The story primer is optional (accessible from Step 1
-   *  and the footer rail) so first-time pilots get straight to the hangar. */
   private advance(): void {
     this.goStep((this.step + 1) as Step);
   }
 
-  /** Whether step 1 offers the one-press CONTINUE relaunch: any returning
-   *  pilot with a saved loadout. */
   private canContinue(): boolean {
     return hasSavedLoadout();
   }
 
-  /** Returning multiplayer pilots see the current frontier before deployment. */
-  private continueSaved(): void {
-    if (this.mode === "online" && !inviteRoomId()) this.goStep(3);
-    else this.onPlay(this.mode);
+  private continueSaved(mode: LaunchMode): void {
+    this.mode = mode;
+    this.saveAll();
+    if (mode === "online" && !inviteRoomId()) this.goStep(3);
+    else this.onPlay(mode);
   }
 
-  /** Switch sides, carrying the ship ROLE across (fighter ↔ fighter, etc.). */
   private setFaction(f: Faction): void {
     if (f === this.faction) return;
-    const roleIdx = Math.max(
-      0,
-      GameConfig.factionShips[this.faction].indexOf(this.shipType),
-    );
+    const roleIdx = Math.max(0, GameConfig.factionShips[this.faction].indexOf(this.shipType));
     this.faction = f;
     const ships = GameConfig.factionShips[f];
     this.shipType = ships[Math.min(roleIdx, ships.length - 1)];
   }
 
   private saveAll(): void {
-    if (this.mode === "online" && !isSectorId(this.mapSelection)) this.mapSelection = "asteroidBelt";
+    if (this.mode === "online" && !isSectorId(this.mapSelection)) {
+      this.mapSelection = "asteroidBelt";
+    }
     saveLoadout(this.loadout);
     saveDifficulty(this.difficulty);
     saveMapSelection(this.mapSelection);
     saveMode(this.mode);
   }
 
-  /** Every user-driven selection change persists immediately (quick play
-   *  reads the same keys next session). Row toggles use plain render(). */
   private saveAndRender(): void {
     this.saveAll();
     this.render();
   }
 
-  /** One-time wiring for the static flight-controls overlay (index.html):
-   *  CLOSE and a backdrop click dismiss it; Esc is handled in onKeyDown. */
   private wireControlsOverlay(): void {
     const overlay = document.getElementById("controls-overlay");
     if (!overlay) return;
@@ -589,189 +504,317 @@ export class LoadoutMenu {
       ?.addEventListener("click", () => overlay.classList.remove("open"));
   }
 
-  /**
-   * Full re-render on every change — a handful of cards on a pre-game screen,
-   * nowhere near a hot path. Re-renders also re-bind the click handlers and
-   * re-adopt the preview canvas (innerHTML would otherwise orphan it).
-   */
   private render(): void {
     const sameStep = this.root.dataset.step === String(this.step);
     const scrollTop = sameStep ? this.root.querySelector(".lo-stage")?.scrollTop ?? 0 : 0;
     const mapFocused = document.activeElement?.matches(".map-card, .frontier-sector");
     this.root.dataset.step = String(this.step);
+    this.root.dataset.mode = this.mode;
     const stage =
-      this.step === 1 ? this.stageMode() : this.step === 2 ? this.stageHangar() : this.stageMission();
+      this.step === 1
+        ? this.stageMode()
+        : this.step === 2
+          ? this.stageHangar()
+          : this.stageMission();
     this.root.innerHTML = `
-      ${this.devBanner()}
       ${this.railTop()}
       <div class="lo-stage"><div class="lo-stage-inner">${stage}</div></div>
-      ${this.rookieCallout()}
       ${this.railBottom()}`;
     this.bind();
     const stageEl = this.root.querySelector(".lo-stage");
     if (stageEl) stageEl.scrollTop = scrollTop;
-    // Native map buttons remain usable with Tab/Space/Enter across re-renders.
     if (mapFocused && this.activeRow === "map") {
-      const selected = this.root.querySelector<HTMLButtonElement>(".map-card.selected, .frontier-sector.selected");
+      const selected = this.root.querySelector<HTMLButtonElement>(
+        ".map-card.selected, .frontier-sector.selected",
+      );
       selected?.focus({ preventScroll: true });
       selected?.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
   }
 
-  /** A quiet strip above the header rail flagging the game as in-development
-   *  and pointing players at the YouTube channel. Always shown — unlike the
-   *  rookie callout, this isn't dismissed by any player action. */
-  private devBanner(): string {
-    return `
-      <div class="lo-dev-banner">
-        This game is under active development. Check out our
-        <a href="https://www.youtube.com/@livinginthesky2" target="_blank" rel="noopener noreferrer">YouTube channel</a>.
-      </div>`;
+  private stepLabel(step: Step): string {
+    if (step === 1) return "HOME";
+    if (step === 2) return "HANGAR";
+    if (this.mode === "online") return inviteRoomId() ? "INVITE" : "FRONTIER";
+    return "MISSION";
   }
 
-  /** A gold strip above the footer rail pointing first-timers at Flight School
-   *  and the Field Manual. It retires after both onboarding paths are complete. */
-  private rookieCallout(): string {
-    if (hasSeenGuide() && hasCompletedFlightSchool()) return "";
-    return `
-      <div class="lo-rookie">
-        <span class="lo-rookie-star">★</span>
-        ROOKIE PILOTS — learn by flying in
-        <button class="lo-rookie-link" id="loadout-rookie-school">FLIGHT SCHOOL</button>
-        or review the
-        <button class="lo-rookie-link" id="loadout-rookie-manual">FIELD MANUAL</button>
-        before your first sortie.
-      </div>`;
-  }
-
-  /** Header rail: title · step dots · the PILOT chip (fed by the callsign). */
+  /** Lean top rail: brand/breadcrumbs + inline editable pilot pill + Options drawer. */
   private railTop(): string {
-    const dots = ([1, 2, 3] as Step[])
-      .map((s) => {
-        const cls = s < this.step ? " done" : s === this.step ? " now" : "";
-        return `<span class="lo-step-dot${cls}">${STEP_LABELS[s]}</span>`;
-      })
-      .join("");
-    // The chip's name is set via textContent in bind() — sanitizePilotName
-    // allows <>& (printable ASCII), so it must never ride innerHTML.
+    const n = overrideCount();
+    const showBreadcrumbs = this.step > 1;
+    const left = showBreadcrumbs
+      ? `<button type="button" class="lo-brand-btn" id="loadout-home" title="Return to Home">The Last Meridian</button>`
+      : `<div class="lo-top-spacer" aria-hidden="true"></div>`;
+
+    const center = showBreadcrumbs
+      ? `<nav class="lo-steps" aria-label="Setup steps">${([1, 2, 3] as Step[])
+          .map((s) => {
+            const cls = s < this.step ? " done" : s === this.step ? " now" : "";
+            const current = s === this.step ? ' aria-current="step"' : "";
+            return `<button type="button" class="lo-step-dot${cls}" data-goto-step="${s}"${current}>${this.stepLabel(s)}</button>`;
+          })
+          .join('<span class="lo-step-sep" aria-hidden="true"></span>')}</nav>`
+      : "";
+
+    const badge =
+      import.meta.env.DEV && n > 0
+        ? `<span class="lo-opt-badge" aria-label="${n} match setting overrides">${n}</span>`
+        : "";
+
     return `
-      <div class="lo-rail lo-rail-top">
-        <div class="lo-title">The Last Meridian</div>
-        <div class="lo-steps">${dots}</div>
-        <div class="lo-pilot"><span class="lo-pilot-label">PILOT ·</span> <span id="pilot-chip-name"></span></div>
+      <header class="lo-rail lo-rail-top">
+        <div class="lo-top-left">${left}</div>
+        <div class="lo-top-center">${center}</div>
+        <div class="lo-top-right">
+          <label class="lo-pilot" title="Click to edit your pilot callsign">
+            <span class="lo-pilot-label">PILOT</span>
+            <input id="pilot-name" class="lo-pilot-input" type="text" maxlength="${PILOT_NAME_MAX}"
+              placeholder="CALLSIGN" autocomplete="off" spellcheck="false" aria-label="Pilot callsign">
+          </label>
+          <div class="lo-options-wrap">
+            <button type="button" class="lo-options-btn${this.optionsOpen ? " open" : ""}" id="loadout-options-btn"
+              aria-expanded="${this.optionsOpen}" aria-haspopup="menu">
+              <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                <circle cx="10" cy="10" r="3.1"/>
+                <path d="M10 2.2v2.1M10 15.7v2.1M2.2 10h2.1M15.7 10h2.1M4.5 4.5l1.5 1.5M14 14l1.5 1.5M15.5 4.5L14 6M6 14l-1.5 1.5"/>
+              </svg>
+              <span>Options</span>${badge}
+            </button>
+            ${this.optionsOpen ? this.optionsPopover(n) : ""}
+          </div>
+        </div>
+      </header>`;
+  }
+
+  private optionsPopover(overrides: number): string {
+    const quality = loadGraphicsQuality();
+    const qualityPills = GRAPHICS_OPTIONS.map(
+      (opt) =>
+        `<button type="button" class="lo-pop-seg${opt.id === quality ? " active" : ""}" data-quality="${opt.id}" aria-pressed="${opt.id === quality}">${opt.label}</button>`,
+    ).join("");
+
+    const devSection = import.meta.env.DEV
+      ? `<div class="lo-pop-sep"></div>
+         <div class="lo-pop-heading">Developer Tools</div>
+         <button type="button" class="lo-pop-item" id="loadout-settings">
+           <span>Match Settings</span>
+           ${overrides > 0 ? `<span class="lo-pop-pill">${overrides} active</span>` : `<span class="lo-pop-meta">Tuning</span>`}
+         </button>
+         <button type="button" class="lo-pop-item" id="loadout-mapeditor">
+           <span>Map Editor</span>
+           <span class="lo-pop-meta">Arenas</span>
+         </button>`
+      : "";
+
+    return `
+      <div class="lo-popover" role="menu" aria-label="Options and reference">
+        <div class="lo-pop-section">
+          <div class="lo-pop-heading">Graphics Quality</div>
+          <div class="lo-pop-segs" role="group" aria-label="Graphics quality">${qualityPills}</div>
+        </div>
+        <div class="lo-pop-sep"></div>
+        <button type="button" class="lo-pop-item" id="loadout-controls" role="menuitem">
+          <span>Flight Controls</span>
+          <span class="lo-pop-meta">Keys · Mouse · Pad</span>
+        </button>
+        <button type="button" class="lo-pop-item" id="loadout-manual" role="menuitem">
+          <span>Field Manual</span>
+          <span class="lo-pop-meta">Guide</span>
+        </button>
+        <button type="button" class="lo-pop-item" id="loadout-replay" role="menuitem">
+          <span>${hasSeenIntro() ? "Replay Story Primer" : "Watch Story Primer"}</span>
+          <span class="lo-pop-meta">2 min</span>
+        </button>
+        ${devSection}
+        <div class="lo-pop-sep"></div>
+        <div class="lo-pop-links">
+          <a href="https://www.youtube.com/@livinginthesky2" target="_blank" rel="noopener noreferrer">YouTube ↗</a>
+          <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a>
+        </div>
       </div>`;
   }
 
-  /** Footer rail: utility links · BACK + NEXT/LAUNCH · the key hint. */
+  /** Single-row bottom rail — never wraps, never duplicates stage CTAs. */
   private railBottom(): string {
-    const n = overrideCount();
-    const settingsLabel = n > 0 ? `Match Settings · ${n}` : "Match Settings";
-    const launchLabel =
-      this.mode === "solo"
-        ? "LAUNCH"
-        : this.onlineStatus ?? (inviteRoomId() ? "JOIN FRIENDS" : "DEPLOY TO SECTOR");
-    // Returning players (intro seen + saved loadout) get the one-press
-    // relaunch on step 1: CONTINUE is the gold primary and Enter's default;
-    // NEXT steps down to the secondary dress (Tab reaches it by keyboard).
-    const continueHere = this.step === 1 && this.canContinue();
-    const continueLabel =
-      this.mode === "online"
-        ? this.onlineStatus ??
-          (inviteRoomId() ? "CONTINUE ▸ JOIN FRIENDS" : "CONTINUE ▸ FRONTIER")
-        : `CONTINUE ▸ ${SHIP_INFO[this.shipType].name.toUpperCase()}`;
-    const cta = continueHere
-      ? `<button id="loadout-next" class="loadout-back">NEXT ▸</button>
-         <button id="loadout-continue" class="loadout-cta continue">${continueLabel}</button>`
-      : this.step < 3
-        ? `<button id="loadout-next" class="loadout-cta ${this.faction}">NEXT ▸</button>`
-        : `<button id="loadout-play" class="loadout-cta ${this.faction}">${launchLabel}</button>`;
-    const hint =
-      this.step === 1
-        ? continueHere
-          ? "←/→ SELECT · ENTER CONTINUE"
-          : "←/→ SELECT · ENTER NEXT"
-        : this.step === 2
-          ? "←/→ SELECT · ↑/↓ ROW · ENTER NEXT · ESC BACK"
-          : this.mode === "solo"
-            ? "←/→ SELECT · ↑/↓ ROW · ENTER LAUNCH · ESC BACK"
-            : this.rows().length > 0
-              ? "←/→ SELECT · ENTER LAUNCH · ESC BACK"
-              : "ENTER LAUNCH · ESC BACK"; // invite join — nothing to pick
-    // Match Settings + Map Editor are dev/admin tooling (see CLAUDE.md) —
-    // import.meta.env.DEV is compile-time in Vite, so `npm run build` strips
-    // these buttons (and their dead-code branches) from the production bundle.
-    const adminUtils = import.meta.env.DEV
-      ? `<button class="lo-util" id="loadout-settings">${settingsLabel}</button>
-         <button class="lo-util" id="loadout-mapeditor">Map Editor</button>`
-      : "";
+    const invite = inviteRoomId() !== null;
+    const ship = SHIP_INFO[this.shipType];
+    const factionTheme = FACTION_THEME[this.faction];
+
+    if (this.step === 1) {
+      const hint = this.canContinue()
+        ? "←/→ SELECT · ENTER CONTINUE"
+        : "←/→ SELECT · ENTER START";
+      return `
+        <footer class="lo-rail lo-rail-bot lo-rail-home">
+          <div class="lo-bot-left">
+            <a class="lo-dev-link" href="https://www.youtube.com/@livinginthesky2" target="_blank" rel="noopener noreferrer">
+              <span class="lo-dev-dot" aria-hidden="true"></span>In active development · YouTube ↗
+            </a>
+            <span class="lo-bot-dot" aria-hidden="true">·</span>
+            <a class="lo-util" href="/privacy.html" target="_blank" rel="noopener">Privacy</a>
+          </div>
+          <div class="lo-hint-side"><span class="loadout-hint">${hint}</span></div>
+        </footer>`;
+    }
+
+    if (this.step === 2) {
+      const nextLabel =
+        this.mode === "online"
+          ? invite
+            ? "INVITE BRIEFING ▸"
+            : "CHOOSE SECTOR ▸"
+          : "MISSION SETUP ▸";
+      return `
+        <footer class="lo-rail lo-rail-bot">
+          <div class="lo-bot-left">
+            <button type="button" id="loadout-back" class="loadout-back">◂ HOME</button>
+          </div>
+          <div class="lo-ctas">
+            <button type="button" id="loadout-next" class="loadout-cta ${this.faction}">${nextLabel}</button>
+          </div>
+          <div class="lo-hint-side"><span class="loadout-hint">←/→ SELECT · ↑/↓ ROW · ENTER NEXT · ESC BACK</span></div>
+        </footer>`;
+    }
+
+    if (this.mode === "solo") {
+      const launchLabel = this.spectateSelected ? "LAUNCH OBSERVER ▸" : "LAUNCH SORTIE ▸";
+      return `
+        <footer class="lo-rail lo-rail-bot">
+          <div class="lo-bot-left">
+            <button type="button" id="loadout-back" class="loadout-back">◂ HANGAR</button>
+          </div>
+          <div class="lo-ctas">
+            <button type="button" class="lo-loadout-pill ${this.faction}" id="loadout-pill-hangar" title="Change faction or ship">
+              <span class="lo-loadout-dot" aria-hidden="true"></span>
+              <span>${factionTheme.label}</span>
+              <span class="lo-pill-sep">·</span>
+              <strong>${ship.name.toUpperCase()}</strong>
+            </button>
+            <button type="button" id="loadout-play" class="loadout-cta ${this.faction}">${launchLabel}</button>
+          </div>
+          <div class="lo-hint-side"><span class="loadout-hint">←/→ SELECT · ↑/↓ ROW · ENTER LAUNCH · ESC BACK</span></div>
+        </footer>`;
+    }
+
+    // Step 3 — Online (Frontier or Invite): the deploy CTA lives in the
+    // Frontier sidebar (or invite card), so the bottom rail stays clean.
+    const onlineHint = invite ? "ENTER JOIN · ESC BACK" : "←/→ SECTOR · ENTER DEPLOY · ESC BACK";
     return `
-      <div class="lo-rail lo-rail-bot">
-        <div class="lo-utils">
-          <button class="lo-util" id="loadout-controls">Controls</button>
-          <button class="lo-util" id="loadout-manual">Field Manual</button>
-          <button class="lo-util" id="loadout-replay">${hasSeenIntro() ? "Replay Primer" : "Watch Primer"}</button>
-          <a class="lo-util" href="/privacy.html" target="_blank" rel="noopener">Privacy</a>
-          <label class="lo-graphics">Graphics
-            <select id="loadout-graphics" aria-label="Graphics quality" title="Rendering resolution · applies on the next launch">
-              <option value="performance">Performance</option>
-              <option value="balanced">Balanced</option>
-              <option value="sharp">Sharp</option>
-            </select>
-          </label>
-          ${adminUtils}
+      <footer class="lo-rail lo-rail-bot">
+        <div class="lo-bot-left">
+          <button type="button" id="loadout-back" class="loadout-back">◂ HANGAR</button>
         </div>
         <div class="lo-ctas">
-          ${this.step > 1 ? `<button id="loadout-back" class="loadout-back">◂ BACK</button>` : ""}
-          ${cta}
+          <button type="button" class="lo-loadout-pill ${this.faction}" id="loadout-pill-hangar" title="Change faction or ship">
+            <span class="lo-loadout-dot" aria-hidden="true"></span>
+            <span>${factionTheme.fullName}</span>
+            <span class="lo-pill-sep">·</span>
+            <strong>${ship.name} ${ship.role}</strong>
+          </button>
         </div>
-        <div class="lo-hint-side"><span class="loadout-hint">${hint}</span></div>
-      </div>`;
+        <div class="lo-hint-side"><span class="loadout-hint">${onlineHint}</span></div>
+      </footer>`;
   }
 
-  /** Step 1 — the headline choice (solo / multiplayer) + pilot registration. */
+  /** Step 1 — atmospheric title screen with direct-entry mode cards & compact reference strip. */
   private stageMode(): string {
     const sel = (m: LaunchMode): string => (m === this.mode ? " selected" : "");
     const active = this.activeRow === "mode" ? " active" : "";
+    const returning = this.canContinue();
+    const invite = inviteRoomId() !== null;
+    const shipName = SHIP_INFO[this.shipType].name;
+    const schoolDone = hasCompletedFlightSchool();
+
+    const soloActions = returning
+      ? `<div class="mode-actions">
+           <button type="button" class="mode-btn-primary" id="loadout-quick-solo">▶ Play ${shipName}</button>
+           <button type="button" class="mode-btn-secondary" id="loadout-config-solo">Hangar ▸</button>
+         </div>`
+      : `<div class="mode-actions"><span class="mode-enter-cue">Enter Hangar →</span></div>`;
+
+    const onlinePrimaryLabel = invite
+      ? this.onlineStatus === "CONNECTING…"
+        ? "CONNECTING…"
+        : "▶ Join Friends"
+      : "▶ Enter Frontier";
+
+    const onlineActions = returning
+      ? `<div class="mode-actions">
+           <button type="button" class="mode-btn-primary" id="loadout-quick-online">${onlinePrimaryLabel}</button>
+           <button type="button" class="mode-btn-secondary" id="loadout-config-online">Hangar ▸</button>
+         </div>`
+      : `<div class="mode-actions"><span class="mode-enter-cue">${invite ? "Join Squadron →" : "Choose Loadout →"}</span></div>`;
+
+    const statusLine =
+      this.onlineStatus && this.onlineStatus !== "CONNECTING…"
+        ? `<div class="home-status-error" role="status">${this.onlineStatus}</div>`
+        : "";
+
     return `
-      <div class="loadout-heading">Choose your game</div>
+      <div class="home-hero">
+        <div class="home-rule" aria-hidden="true"><span></span></div>
+        <h1 class="home-title">The Last Meridian</h1>
+        <p class="home-subtitle">Fleet carrier combat at the edge of known space.</p>
+      </div>
+
       <div class="loadout-row mode-row${active}" id="loadout-modes">
-        <div class="loadout-card mode-card${sel("solo")}" data-mode="solo">
-          <div class="mode-badge">▶ SELECTED</div>
-          <div class="mode-glyph"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2"><path d="M32 8 L44 40 L32 34 L20 40 Z"/><circle cx="32" cy="50" r="3" fill="currentColor" stroke="none"/></svg></div>
+        <div class="loadout-card mode-card${sel("solo")}" data-mode="solo" role="button" tabindex="0">
+          <div class="mode-glyph" aria-hidden="true">
+            <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M32 9 L45 42 L32 35 L19 42 Z"/>
+              <circle cx="32" cy="51" r="2.8" fill="currentColor" stroke="none"/>
+            </svg>
+          </div>
           <div class="mode-name">SOLO</div>
-          <div class="mode-desc">Fleet engagement against the enemy commander. Pick your difficulty, pick your arena, launch.</div>
+          <p class="mode-desc">Command your wing against an AI fleet commander. Pick your arena and difficulty.</p>
+          ${soloActions}
         </div>
-        <div class="loadout-card mode-card${sel("online")}" data-mode="online">
-          <div class="mode-badge">▶ SELECTED</div>
-          <div class="mode-glyph"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 12 L28 34 L20 30 L12 34 Z"/><path d="M44 30 L52 52 L44 48 L36 52 Z"/><path d="M28 24 L38 38" stroke-dasharray="3 3"/></svg></div>
+
+        <div class="loadout-card mode-card${sel("online")}${invite ? " invite-highlight" : ""}" data-mode="online" role="button" tabindex="0">
+          ${invite ? `<div class="mode-invite-tag">SQUADRON INVITE</div>` : ""}
+          <div class="mode-glyph" aria-hidden="true">
+            <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 12 L29 34 L21 30 L13 34 Z"/>
+              <path d="M43 29 L51 51 L43 47 L35 51 Z"/>
+              <path d="M29 24 L37 37" stroke-dasharray="3 3"/>
+            </svg>
+          </div>
           <div class="mode-name">MULTIPLAYER</div>
-          <div class="mode-desc">Choose a frontier sector. Fly with other pilots and AI. Every completed battle adds a faction victory.</div>
+          <p class="mode-desc">Deploy to the persistent Frontier with live pilots and AI squadrons. Every battle counts.</p>
+          ${onlineActions}
         </div>
       </div>
-      <div class="flight-school-entry${hasCompletedFlightSchool() ? " complete" : ""}">
-        <div class="flight-school-entry-copy">
-          <span class="flight-school-entry-kicker">${hasCompletedFlightSchool() ? "CERTIFICATION EARNED" : "NEW PILOT ORIENTATION"}</span>
-          <strong>FLIGHT SCHOOL</strong>
-          <span>Five guided exercises: flight, guns, missile lock, carrier service, and the Meridian Drive.</span>
-        </div>
-        <button id="loadout-flight-school">${hasCompletedFlightSchool() ? "REFLY COURSE" : "BEGIN TRAINING"}</button>
-      </div>
-      <div class="primer-entry">
-        <div class="primer-entry-copy">
-          <strong>STORY PRIMER</strong>
-          <span>Optional 2-minute lore briefing on the Commonwealth, the Novari, and the Last Meridian.</span>
-        </div>
-        <button type="button" id="loadout-primer">${hasSeenIntro() ? "REPLAY PRIMER" : "WATCH PRIMER"}</button>
-      </div>
-      <div class="callsign-block">
-        <label class="callsign-label" for="pilot-name">Callsign</label>
-        <input id="pilot-name" class="callsign-input" type="text" maxlength="${PILOT_NAME_MAX}"
-          placeholder="ENTER CALLSIGN" autocomplete="off" spellcheck="false">
-        <div class="callsign-note">Your name on the wing roster — and over the kill feed online.</div>
+
+      ${statusLine}
+
+      <div class="home-strip" aria-label="Training and reference">
+        <button type="button" class="home-chip${schoolDone ? " done" : " highlight"}" id="loadout-flight-school">
+          <span class="home-chip-head">
+            <strong>Flight School</strong>
+            <span class="home-chip-tag">${schoolDone ? "✓ Certified" : "Start Here"}</span>
+          </span>
+          <span class="home-chip-sub">5-step flight &amp; combat course</span>
+        </button>
+        <button type="button" class="home-chip" id="loadout-manual-home">
+          <span class="home-chip-head"><strong>Field Manual</strong></span>
+          <span class="home-chip-sub">Ships, relays &amp; tactics</span>
+        </button>
+        <button type="button" class="home-chip" id="loadout-primer">
+          <span class="home-chip-head">
+            <strong>Story Primer</strong>
+            <span class="home-chip-tag muted">${hasSeenIntro() ? "Replay" : "2 min"}</span>
+          </span>
+          <span class="home-chip-sub">The Commonwealth &amp; Novari</span>
+        </button>
+        <button type="button" class="home-chip" id="loadout-controls-home">
+          <span class="home-chip-head"><strong>Controls</strong></span>
+          <span class="home-chip-sub">Keyboard, mouse &amp; gamepad</span>
+        </button>
       </div>`;
   }
 
-  /** Step 2 — faction cards + the selected side's roster + the live hangar. */
+  /** Step 2 — faction portrait cards + compact roster + live 3D hangar. */
   private stageHangar(): string {
     const factionCards = (["humans", "machines"] as Faction[])
       .map((f) => {
@@ -789,10 +832,10 @@ export class LoadoutMenu {
           <div class="loadout-card faction-card ${f}${sel}" data-faction="${f}">
             ${portraitEl}
             <div class="faction-scrim"></div>
-            <div class="faction-check">▶ SELECTED</div>
+            <div class="faction-check">SELECTED</div>
             <div class="faction-body">
               <div class="faction-tag">${FACTION_TAG[f]}</div>
-              <div class="faction-name">${t.fullName.toUpperCase()}</div>
+              <div class="faction-name">${t.fullName}</div>
               <div class="faction-mothership">${t.mothershipClass} · ${t.mothershipName}</div>
             </div>
           </div>`;
@@ -804,7 +847,7 @@ export class LoadoutMenu {
       .join("");
 
     return `
-      <div class="loadout-heading">Choose your side</div>
+      <div class="stage-kicker">Choose Your Faction &amp; Craft</div>
       <div class="loadout-row${this.activeRow === "faction" ? " active" : ""}" id="loadout-factions">${factionCards}</div>
       <div class="faction-desc">${FACTION_DESC[this.faction]}</div>
       <div class="hangar-grid">
@@ -813,49 +856,87 @@ export class LoadoutMenu {
       </div>`;
   }
 
-  /** Step 3 — solo retains arena/difficulty; online uses the illustrated
-   * frontier with persistent totals, or the existing direct-invite briefing. */
+  /** Step 3 — art-first solo mission setup, or zero-scroll Frontier command table. */
   private stageMission(): string {
-    const mapCards = MAP_OPTIONS.map((id) => this.mapCard(id)).join("");
-    const mapRow = `
-      <div class="loadout-subheading">Arena</div>
-      <div class="loadout-row${this.activeRow === "map" ? " active" : ""}" id="loadout-maps">${mapCards}</div>`;
-    const diffCards = DIFFICULTY_ORDER.map((id) => this.diffCard(id)).join("");
-    const diffRow = `
-      <div class="loadout-subheading">AI difficulty</div>
-      <div class="loadout-row${this.activeRow === "difficulty" ? " active" : ""}" id="loadout-difficulty">${diffCards}</div>`;
     if (this.mode === "online") {
-      // An invite join inherits the friend's arena + difficulty — no pickers
-      // (rows() agrees).
       const invite = inviteRoomId() !== null;
       if (!isSectorId(this.mapSelection)) {
         this.mapSelection = "asteroidBelt";
         saveMapSelection(this.mapSelection);
       }
       if (!invite && !this.frontierRequested) void this.loadFrontier();
-      const briefing = invite
-        ? `<b>JOIN FRIENDS</b> — join your friend's sector at Normal difficulty. If the room has ended, return to the frontier to choose another battle.`
-        : `Choose a sector, then deploy with your faction. After launch, share the address bar's invite link to bring a friend into your battle.`;
-      const info = SHIP_INFO[this.shipType];
-      return `
-        ${invite ? '<div class="loadout-heading">Join your squadron</div>' : renderFrontier(this.mapSelection, this.frontierSnapshot, this.frontierLoading, this.frontierFailed)}
-        <div class="online-note">${briefing}</div>
-        <div class="mission-summary">${FACTION_THEME[this.faction].fullName} · ${info.name} ${info.role}</div>`;
+
+      if (invite) {
+        const info = SHIP_INFO[this.shipType];
+        const statusErr =
+          this.onlineStatus && this.onlineStatus !== "CONNECTING…"
+            ? `<div class="invite-error" role="status">${this.onlineStatus}</div>`
+            : "";
+        const btnLabel =
+          this.onlineStatus === "CONNECTING…" ? "CONNECTING…" : "JOIN FRIENDS ↗";
+        return `
+          <div class="invite-card">
+            <span class="stage-kicker">Squadron Invite</span>
+            <h2 class="invite-title">Join your friend's battle</h2>
+            <p class="invite-copy">You'll deploy straight into your friend's active sector at Normal AI difficulty. If their room has already ended, return to the Frontier to pick another battle.</p>
+            <div class="invite-loadout ${this.faction}">
+              <span class="lo-loadout-dot" aria-hidden="true"></span>
+              <span>${FACTION_THEME[this.faction].fullName}</span>
+              <span class="lo-pill-sep">·</span>
+              <strong>${info.name} ${info.role}</strong>
+            </div>
+            ${statusErr}
+            <button type="button" id="loadout-play" class="invite-cta">${btnLabel}</button>
+          </div>`;
+      }
+
+      return renderFrontier(
+        this.mapSelection,
+        this.frontierSnapshot,
+        this.frontierLoading,
+        this.frontierFailed,
+        { onlineStatus: this.onlineStatus },
+      );
     }
-    const roleRow = SHOW_OBSERVER
-      ? `<div class="loadout-subheading">Deployment</div>
-         <div class="loadout-row${this.activeRow === "role" ? " active" : ""}" id="loadout-role">
-           ${[
-             this.roleCard(false, "FLY", "Take the stick — lead your wing from the cockpit."),
-             this.roleCard(true, "OBSERVE", "Hand the seat to an AI and spectate the whole battle."),
-           ].join("")}
+
+    const mapCards = MAP_OPTIONS.map((id) => this.mapCard(id)).join("");
+    const selectedMap = mapCardInfo(this.mapSelection);
+    const diffPills = DIFFICULTY_ORDER.map((id) => {
+      const d = DIFFICULTIES[id];
+      const sel = id === this.difficulty ? " selected" : "";
+      return `<button type="button" class="seg-pill diff-card${sel}" data-diff="${id}" aria-pressed="${id === this.difficulty}">${d.name}</button>`;
+    }).join("");
+    const diffBlurb = DIFFICULTIES[this.difficulty].blurb;
+
+    const roleGroup = SHOW_OBSERVER
+      ? `<div class="mc-divider" aria-hidden="true"></div>
+         <div class="mc-group mc-role-group">
+           <span class="mc-label">Seat</span>
+           <div class="loadout-row seg-track${this.activeRow === "role" ? " active" : ""}" id="loadout-role">
+             <button type="button" class="seg-pill role-card${!this.spectate ? " selected" : ""}" data-role="fly" aria-pressed="${!this.spectate}" title="Lead your wing from the cockpit">Fly</button>
+             <button type="button" class="seg-pill role-card${this.spectate ? " selected" : ""}" data-role="observe" aria-pressed="${this.spectate}" title="Hand your seat to an AI and spectate">Observe</button>
+           </div>
          </div>`
       : "";
+
     return `
-      <div class="loadout-heading">Mission setup</div>
-      ${mapRow}
-      ${diffRow}
-      ${roleRow}`;
+      <div class="stage-kicker">Solo Mission · Choose Arena &amp; Difficulty</div>
+      <div class="loadout-row${this.activeRow === "map" ? " active" : ""}" id="loadout-maps">${mapCards}</div>
+      <div class="arena-briefing">
+        <span class="arena-briefing-svg" aria-hidden="true">${mapThumbnailSvg(this.mapSelection)}</span>
+        <div class="arena-briefing-copy">
+          <strong>${selectedMap.name}</strong>
+          <span>${selectedMap.blurb}</span>
+        </div>
+      </div>
+      <div class="mission-controls">
+        <div class="mc-group mc-diff-group">
+          <span class="mc-label">AI Difficulty</span>
+          <div class="loadout-row seg-track${this.activeRow === "difficulty" ? " active" : ""}" id="loadout-difficulty">${diffPills}</div>
+          <span class="mc-blurb">${diffBlurb}</span>
+        </div>
+        ${roleGroup}
+      </div>`;
   }
 
   private async loadFrontier(silent = false): Promise<void> {
@@ -889,7 +970,12 @@ export class LoadoutMenu {
 
   private syncFrontierPolling(): void {
     this.stopFrontierPolling();
-    if (this.step === 3 && this.mode === "online" && inviteRoomId() === null && !this.detached) {
+    if (
+      this.step === 3 &&
+      this.mode === "online" &&
+      inviteRoomId() === null &&
+      !this.detached
+    ) {
       this.frontierPollTimer = window.setInterval(() => {
         if (!this.detached && this.step === 3 && this.mode === "online") {
           void this.loadFrontier(true);
@@ -905,29 +991,94 @@ export class LoadoutMenu {
     }
   }
 
-  /** Re-bind every handler after a render (innerHTML wipes the old ones). */
   private bind(): void {
+    // Top rail navigation & breadcrumbs
+    this.root.querySelector("#loadout-home")?.addEventListener("click", () => this.goStep(1));
+    for (const el of this.root.querySelectorAll<HTMLButtonElement>("[data-goto-step]")) {
+      el.addEventListener("click", () => {
+        const targetStep = Number(el.dataset.gotoStep) as Step;
+        if (targetStep !== this.step) this.goStep(targetStep);
+      });
+    }
+    this.root.querySelector("#loadout-pill-hangar")?.addEventListener("click", () => this.goStep(2));
+
+    // Options popover
+    this.root.querySelector("#loadout-options-btn")?.addEventListener("click", () => {
+      this.optionsOpen = !this.optionsOpen;
+      this.render();
+    });
+    for (const seg of this.root.querySelectorAll<HTMLButtonElement>(".lo-pop-seg")) {
+      seg.addEventListener("click", () => {
+        const q = seg.dataset.quality;
+        if (isGraphicsQuality(q)) {
+          saveGraphicsQuality(q);
+          for (const other of this.root.querySelectorAll<HTMLButtonElement>(".lo-pop-seg")) {
+            const active = other.dataset.quality === q;
+            other.classList.toggle("active", active);
+            other.setAttribute("aria-pressed", String(active));
+          }
+        }
+      });
+    }
+
+    // Frontier controls
     this.root.querySelector("#frontier-refresh")?.addEventListener("click", () => {
       void this.loadFrontier();
       this.render();
     });
-    this.root.querySelector<HTMLButtonElement>("#frontier-join-active")?.addEventListener("click", (e) => {
-      const target = (e.currentTarget as HTMLButtonElement).dataset.sector;
-      if (isSectorId(target)) this.mapSelection = target;
-      this.saveAll();
-      this.onPlay("online");
-    });
+    this.root
+      .querySelector<HTMLButtonElement>("#frontier-join-active")
+      ?.addEventListener("click", (e) => {
+        const target = (e.currentTarget as HTMLButtonElement).dataset.sector;
+        if (isSectorId(target)) this.mapSelection = target;
+        this.saveAll();
+        this.onPlay("online");
+      });
     this.root.querySelector("#frontier-deploy")?.addEventListener("click", () => {
       this.saveAll();
       this.onPlay("online");
     });
+
+    // Step 1 Mode cards — direct entry + returning quick play
+    this.root.querySelector("#loadout-quick-solo")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.continueSaved("solo");
+    });
+    this.root.querySelector("#loadout-config-solo")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.mode = "solo";
+      this.saveAll();
+      this.goStep(2);
+    });
+    this.root.querySelector("#loadout-quick-online")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.continueSaved("online");
+    });
+    this.root.querySelector("#loadout-config-online")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.mode = "online";
+      this.saveAll();
+      this.goStep(2);
+    });
     for (const el of this.root.querySelectorAll<HTMLElement>(".mode-card")) {
-      el.addEventListener("click", () => {
+      const activateCard = (): void => {
+        const picked = el.dataset.mode as LaunchMode;
         this.activeRow = "mode";
-        this.mode = el.dataset.mode as LaunchMode;
-        this.saveAndRender();
+        this.mode = picked;
+        this.saveAll();
+        if (this.canContinue()) this.continueSaved(picked);
+        else this.goStep(2);
+      };
+      el.addEventListener("click", activateCard);
+      el.addEventListener("keydown", (e) => {
+        if (e.code === "Enter" || e.code === "Space") {
+          e.preventDefault();
+          activateCard();
+        }
       });
     }
+
+    // Step 2 Factions & Ships
     for (const el of this.root.querySelectorAll<HTMLElement>(".faction-card")) {
       el.addEventListener("click", () => {
         this.activeRow = "faction";
@@ -942,6 +1093,8 @@ export class LoadoutMenu {
         this.saveAndRender();
       });
     }
+
+    // Step 3 Difficulty, Role, Maps / Frontier sectors
     for (const el of this.root.querySelectorAll<HTMLElement>(".diff-card")) {
       el.addEventListener("click", () => {
         this.activeRow = "difficulty";
@@ -953,7 +1106,7 @@ export class LoadoutMenu {
       el.addEventListener("click", () => {
         this.activeRow = "role";
         this.spectate = el.dataset.role === "observe";
-        this.render(); // not persisted — plain re-render
+        this.render();
       });
     }
     for (const el of this.root.querySelectorAll<HTMLElement>(".map-card, .frontier-sector")) {
@@ -964,7 +1117,8 @@ export class LoadoutMenu {
         this.saveAndRender();
       });
     }
-    // Step navigation + launch (only one step's buttons exist per render).
+
+    // Step navigation + launch
     this.root
       .querySelector<HTMLButtonElement>("#loadout-next")
       ?.addEventListener("click", () => this.advance());
@@ -974,76 +1128,61 @@ export class LoadoutMenu {
     this.root
       .querySelector<HTMLButtonElement>("#loadout-play")
       ?.addEventListener("click", () => this.onPlay(this.mode));
-    this.root
-      .querySelector<HTMLButtonElement>("#loadout-continue")
-      ?.addEventListener("click", () => this.continueSaved());
 
-    // Footer utility links: the controls overlay + the old poster-overlay
-    // links (Replay Intro / Match Settings) rehomed into the rail.
-    this.root
-      .querySelector<HTMLButtonElement>("#loadout-controls")
-      ?.addEventListener("click", () =>
-        document.getElementById("controls-overlay")?.classList.add("open"),
-      );
-    this.root
-      .querySelector<HTMLButtonElement>("#loadout-manual")
-      ?.addEventListener("click", () => this.actions.openManual());
-    this.root
-      .querySelector<HTMLButtonElement>("#loadout-flight-school")
-      ?.addEventListener("click", () => this.actions.startFlightSchool());
-    this.root
-      .querySelector<HTMLButtonElement>("#loadout-rookie-school")
-      ?.addEventListener("click", () => this.actions.startFlightSchool());
-    // The rookie callout's link: open the manual (which marks it seen), then
-    // re-render so the strip is gone when the overlay closes.
-    this.root
-      .querySelector<HTMLButtonElement>("#loadout-rookie-manual")
-      ?.addEventListener("click", () => {
-        this.actions.openManual();
-        this.render();
-      });
-    this.root
-      .querySelector<HTMLButtonElement>("#loadout-replay")
-      ?.addEventListener("click", () => this.actions.replayIntro());
-    this.root
-      .querySelector<HTMLButtonElement>("#loadout-primer")
-      ?.addEventListener("click", () => this.actions.replayIntro());
-    this.root
-      .querySelector<HTMLButtonElement>("#loadout-settings")
-      ?.addEventListener("click", () => this.actions.openSettings());
-    const graphics = this.root.querySelector<HTMLSelectElement>("#loadout-graphics");
-    if (graphics) {
-      graphics.value = loadGraphicsQuality();
-      graphics.addEventListener("change", () => {
-        if (isGraphicsQuality(graphics.value)) saveGraphicsQuality(graphics.value);
-      });
-    }
-    this.root
-      .querySelector<HTMLButtonElement>("#loadout-mapeditor")
-      ?.addEventListener("click", () => this.actions.openMapEditor());
+    // Utility actions (both Home strip and Options popover)
+    const openControls = (): void => {
+      this.optionsOpen = false;
+      this.render();
+      document.getElementById("controls-overlay")?.classList.add("open");
+    };
+    const openManual = (): void => {
+      this.optionsOpen = false;
+      this.render();
+      this.actions.openManual();
+    };
+    const openPrimer = (): void => {
+      this.optionsOpen = false;
+      this.render();
+      this.actions.replayIntro();
+    };
 
-    // Pilot-name field (step 1): value set as a PROPERTY (never interpolated
-    // into the innerHTML above — no markup injection), persisted per keystroke
-    // so PLAY/quick-play/Enter all read the same storage — and mirrored live
-    // into the header rail's PILOT chip. The menu keydown handler already
-    // ignores focused inputs, so typing never drives the rows.
+    this.root.querySelector("#loadout-controls")?.addEventListener("click", openControls);
+    this.root.querySelector("#loadout-controls-home")?.addEventListener("click", openControls);
+    this.root.querySelector("#loadout-manual")?.addEventListener("click", openManual);
+    this.root.querySelector("#loadout-manual-home")?.addEventListener("click", openManual);
+    this.root.querySelector("#loadout-replay")?.addEventListener("click", openPrimer);
+    this.root.querySelector("#loadout-primer")?.addEventListener("click", openPrimer);
+    this.root.querySelector("#loadout-flight-school")?.addEventListener("click", () => {
+      this.optionsOpen = false;
+      this.actions.startFlightSchool();
+    });
+    this.root.querySelector("#loadout-settings")?.addEventListener("click", () => {
+      this.optionsOpen = false;
+      this.render();
+      this.actions.openSettings();
+    });
+    this.root.querySelector("#loadout-mapeditor")?.addEventListener("click", () => {
+      this.optionsOpen = false;
+      this.render();
+      this.actions.openMapEditor();
+    });
+
+    // Inline editable pilot callsign pill in top rail (value set as DOM property)
     const nameInput = this.root.querySelector<HTMLInputElement>("#pilot-name");
-    const chip = this.root.querySelector<HTMLElement>("#pilot-chip-name");
-    const savedName = loadPilotName();
-    if (chip) chip.textContent = savedName ? savedName.toUpperCase() : "UNREGISTERED";
     if (nameInput) {
-      nameInput.value = savedName;
+      nameInput.value = loadPilotName();
       nameInput.addEventListener("input", () => {
         savePilotName(nameInput.value);
-        if (chip) {
-          const clean = nameInput.value.trim();
-          chip.textContent = clean ? clean.toUpperCase() : "UNREGISTERED";
+      });
+      nameInput.addEventListener("keydown", (e) => {
+        if (e.code === "Escape" || e.code === "Enter") {
+          e.preventDefault();
+          nameInput.blur();
         }
       });
     }
 
     // Play the portrait video for the selected faction from the start.
-    // Non-selected faction videos stay paused on frame 0.
     for (const vid of this.root.querySelectorAll<HTMLVideoElement>(".faction-portrait-video")) {
       if (vid.dataset.factionVideo === this.faction) {
         vid.currentTime = 0;
@@ -1051,8 +1190,7 @@ export class LoadoutMenu {
       }
     }
 
-    // Re-adopt the live preview canvas (one shared element across renders) and
-    // point it at the current selection. The hangar only exists on step 2.
+    // Re-adopt the live preview canvas on step 2.
     const stage = this.root.querySelector<HTMLElement>("#ship-preview-stage");
     if (stage) {
       stage.appendChild(this.preview.canvas);
@@ -1060,8 +1198,7 @@ export class LoadoutMenu {
       void this.preview.show(this.shipType);
     }
 
-    // Static thumbnails for the visible ship cards — cached after first
-    // capture, so this is async exactly once per ship.
+    // Static thumbnails for ship roster cards.
     for (const el of this.root.querySelectorAll<HTMLElement>(".ship-thumb")) {
       const id = el.dataset.thumbFor as ShipTypeId;
       void this.preview.thumbnail(id).then((url) => {
@@ -1070,8 +1207,7 @@ export class LoadoutMenu {
     }
   }
 
-  /** Compact roster card: thumbnail + name/role (the preview panel carries
-   *  the full stats, so the card stays scannable). */
+  /** Compact roster card: thumbnail + name + role (full blurb lives in preview panel). */
   private shipCard(id: ShipTypeId): string {
     const info = SHIP_INFO[id];
     const sel = id === this.shipType ? " selected" : "";
@@ -1081,49 +1217,29 @@ export class LoadoutMenu {
         <div class="ship-card-info">
           <div class="card-title">${info.name.toUpperCase()}</div>
           <div class="card-sub">${info.role}</div>
-          <div class="card-blurb">${info.summary}</div>
         </div>
       </div>`;
   }
 
-  /** Compact difficulty card: name + one-line blurb. Drives the enemy-skill
-   *  preset (Difficulty.ts); the player's own wing is unaffected. */
-  private diffCard(id: DifficultyId): string {
-    const d = DIFFICULTIES[id];
-    const sel = id === this.difficulty ? " selected" : "";
-    return `
-      <div class="loadout-card diff-card${sel}" data-diff="${id}">
-        <div class="card-title">${d.name.toUpperCase()}</div>
-        <div class="card-blurb">${d.blurb}</div>
-      </div>`;
-  }
-
-  /** Deployment card (solo mission step): fly the seat yourself, or hand it
-   *  to an AI and observe. Reuses the diff-card look. */
-  private roleCard(observe: boolean, title: string, blurb: string): string {
-    const sel = observe === this.spectate ? " selected" : "";
-    return `
-      <div class="loadout-card diff-card role-card${sel}" data-role="${observe ? "observe" : "fly"}">
-        <div class="card-title">${title}</div>
-        <div class="card-blurb">${blurb}</div>
-      </div>`;
-  }
-
-  /** Illustrated arena card with HTML copy and a config-derived tactical inset.
-   * Random combines existing arena art so its promise stays "any battlefield". */
+  /** Art-first arena tile: clean artwork, bottom title, hover/selected schematic inset. */
   private mapCard(id: MapId): string {
     const info = mapCardInfo(id);
     const sel = id === this.mapSelection ? " selected" : "";
     const art = MAP_ART[id];
     const image = (path: string): string =>
       `<img src="${import.meta.env.BASE_URL}${path}" alt="" decoding="async" width="768" height="432">`;
-    const artwork = id === "random"
-      ? `<span class="map-art map-art-mosaic" aria-hidden="true">${[
-          MAP_ART.asteroidBelt!, MAP_ART.nebulaVeil!, MAP_ART.theEye!,
-        ].map(image).join("")}</span>`
-      : art
-        ? `<span class="map-art" aria-hidden="true">${image(art)}</span>`
-        : `<span class="map-art map-art-fallback" aria-hidden="true">${mapThumbnailSvg(id)}</span>`;
+    const artwork =
+      id === "random"
+        ? `<span class="map-art map-art-mosaic" aria-hidden="true">${[
+            MAP_ART.asteroidBelt!,
+            MAP_ART.nebulaVeil!,
+            MAP_ART.theEye!,
+          ]
+            .map(image)
+            .join("")}</span>`
+        : art
+          ? `<span class="map-art" aria-hidden="true">${image(art)}</span>`
+          : `<span class="map-art map-art-fallback" aria-hidden="true">${mapThumbnailSvg(id)}</span>`;
     return `
       <button type="button" class="loadout-card map-card${sel}" data-map="${id}" aria-pressed="${id === this.mapSelection}">
         ${artwork}
@@ -1131,13 +1247,12 @@ export class LoadoutMenu {
         <span class="map-selected" aria-hidden="true">✓ SELECTED</span>
         <span class="map-tactical" aria-hidden="true">${mapThumbnailSvg(id)}</span>
         <span class="map-card-body">
-          <span class="card-title">${info.name.toUpperCase()}</span>
-          <span class="card-blurb">${info.blurb}</span>
+          <span class="card-title">${info.name}</span>
         </span>
       </button>`;
   }
 
-  /** The "hangar" panel: live 3D turntable + expanded stats for the pick. */
+  /** The hangar panel: live 3D turntable + specs for the selected ship. */
   private previewPanel(): string {
     const t = GameConfig.shipTypes[this.shipType];
     const info = SHIP_INFO[this.shipType];
@@ -1153,10 +1268,10 @@ export class LoadoutMenu {
       <div id="ship-preview" class="${this.faction}">
         <div id="ship-preview-stage"></div>
         <div id="ship-preview-info">
-          <div class="preview-name">${info.name.toUpperCase()} ${info.role.toUpperCase()}</div>
+          <div class="preview-name">${info.name} <span class="preview-class">${info.role}</span></div>
           <div class="preview-role">${theme.fullName}</div>
           <div class="preview-blurb">${info.blurb}</div>
-          ${bars}
+          <div class="preview-stats">${bars}</div>
         </div>
       </div>`;
   }
