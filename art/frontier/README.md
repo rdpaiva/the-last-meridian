@@ -2,8 +2,11 @@
 
 `frontier-v1.png` is the first concept generated with the built-in ImageGen tool
 on 2026-11-30, using the arena-card art direction in `../arena-cards/README.md`.
-The source is preserved here; `client/public/map-art/frontier.webp` is its
-1832 × 859 WebP conversion (quality 86, about 134 KB). Labels, selection and
+`frontier-v2.png` removes the unintended city spires and outpost structures from
+the desert planet's mesa and canyon rim while preserving the rest of the 1832 × 859
+composition pixel-for-pixel.
+The source is preserved here; `client/public/map-art/frontier.webp` is the
+1832 × 859 WebP conversion (quality 86) of `frontier-v2.png`. Labels, selection and
 victory counts are HTML/CSS overlays; no numbers are baked into the image.
 
 This is illustrative game geography. The desert planet is a proposed visual
